@@ -34,9 +34,9 @@ CSE-PORTAL combines a responsive public department website with authenticated ac
 
 ![React](https://img.shields.io/badge/React-18-087ea4?style=flat-square&logo=react&logoColor=white) ![TypeScript](https://img.shields.io/badge/TypeScript-5-3178c6?style=flat-square&logo=typescript&logoColor=white) ![Vite](https://img.shields.io/badge/Vite-6-646cff?style=flat-square&logo=vite&logoColor=white)
 
-![Python](https://img.shields.io/badge/Python-Backend-3776ab?style=flat-square&logo=python&logoColor=white) ![FastAPI](https://img.shields.io/badge/FastAPI-API-009688?style=flat-square&logo=fastapi&logoColor=white) ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-Database-4169e1?style=flat-square&logo=postgresql&logoColor=white)
+![Python](https://img.shields.io/badge/Python-Backend-3776ab?style=flat-square&logo=python&logoColor=white) ![FastAPI](https://img.shields.io/badge/FastAPI-API-009688?style=flat-square&logo=fastapi&logoColor=white) ![MongoDB](https://img.shields.io/badge/MongoDB-Database-047857?style=flat-square&logo=mongodb&logoColor=white)
 
-![CSS](https://img.shields.io/badge/CSS-Design%20System-475569?style=flat-square&logo=css3&logoColor=white) ![SQLAlchemy](https://img.shields.io/badge/SQLAlchemy-ORM-64748b?style=flat-square&logo=sqlalchemy&logoColor=white)
+![CSS](https://img.shields.io/badge/CSS-Design%20System-475569?style=flat-square&logo=css3&logoColor=white) ![PyMongo](https://img.shields.io/badge/PyMongo-Driver-475569?style=flat-square)
 
 </div>
 
@@ -45,7 +45,7 @@ CSE-PORTAL combines a responsive public department website with authenticated ac
 - **Public website:** Home, About, HOD Desk, Faculty, Academics, Infrastructure, Achievements, Events, Gallery, Placements, Research, Projects, Notices, Downloads and Contact.
 - **Content studio:** Create, edit, delete, draft and publish text content.
 - **Unified authentication:** Admin, HOD, Faculty and Student roles.
-- **Persistence:** PostgreSQL-backed content and sessions.
+- **Persistence:** MongoDB-backed content and sessions.
 - **Appearance:** Six presets with light, dark and system modes.
 
 ## Themes
@@ -67,7 +67,7 @@ CSE-PORTAL combines a responsive public department website with authenticated ac
 CSE-PORTAL/
 ├── frontend/       React + TypeScript
 │   └── src/        UI and theme styles
-├── backend/        FastAPI + SQLAlchemy
+├── backend/        FastAPI + PyMongo
 │   ├── main.py
 │   ├── setup_db.py
 │   └── requirements.txt
@@ -86,7 +86,7 @@ CSE-PORTAL/
 - [ ] Automated tests and production security review
 
 ## Windows setup
-Create PostgreSQL database `cse_portal` and a dedicated owner `cse_user` with a strong password using pgAdmin. In PowerShell from the root:
+Install MongoDB Community Server and start its local service. MongoDB Compass is optional. Keep the development server bound to localhost. In PowerShell from the root:
 
 ```powershell
 cd backend
@@ -97,7 +97,7 @@ notepad .env
 .\.venv\Scripts\python.exe setup_db.py
 .\.venv\Scripts\python.exe -m uvicorn main:app --host 127.0.0.1 --port 8000
 ```
-Set the real database URL in .env (URL-encode special password characters). In a second terminal from root:
+Set MONGODB_URI and MONGODB_DATABASE in .env if using non-default settings. Never commit credentials. In a second terminal from root:
 ```powershell
 cd frontend
 npm install
@@ -109,7 +109,7 @@ Open http://127.0.0.1:5173 (use this exact origin). API docs http://127.0.0.1:80
 Sign in as admin; create draft content, verify it is not public, publish it, verify it appears in its section, restart backend and verify persistence. Sign in as other roles and verify admin API returns 403. Run npm run build. Test all themes at mobile and desktop widths.
 
 ## Limitations
-Local development only. No live database or browser verification performed. Academic dashboards are placeholders, CMS supports text only, theme preferences are local only. No migrations, rate limiting, password reset, audit logs, media uploads, production deployment, or automated tests yet. Do not use real student records or expose this starter publicly before security review. Plain CSS and fetch used to keep dependencies small instead of the previously proposed UI libraries. Schema bootstrap uses create_all; introduce Alembic before schema evolution.
+Local development only. No live database or browser verification performed. Academic dashboards are placeholders, CMS supports text only, theme preferences are local only. No data migration from PostgreSQL, rate limiting, password reset, audit logs, media uploads, production deployment, or automated tests yet. Do not use real student records or expose this starter publicly before security review. Plain CSS and fetch used to keep dependencies small instead of the previously proposed UI libraries. Database setup creates indexes and initial users; introduce explicit document migrations before schema evolution.
 
 
 ---
