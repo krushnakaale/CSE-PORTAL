@@ -1,0 +1,1691 @@
+# CSE-PORTAL
+## MASTER DEVELOPMENT REPORT & TECHNICAL SPECIFICATION
+
+Project Name: CSE-PORTAL  
+Project Type: Full-Stack Department Management Website  
+Department: Computer Science & Engineering  
+Developer: Krushna Kale  
+Repository: https://github.com/krushnakaale/CSE-PORTAL  
+Primary Branch: main  
+Document Version: 1.0  
+Project Status: Active Development  
+
+---
+
+# 01. PROJECT OVERVIEW
+
+CSE-PORTAL is a modern, responsive, secure, database-driven departmental website and academic management platform designed for Computer Science & Engineering departments.
+
+The platform must provide a professional public website, centralized content management, academic resources, student services, faculty services, departmental administration and role-based dashboards.
+
+The system must be suitable for long-term development, maintenance and future expansion.
+
+The application must not be developed as a static website. All applicable dynamic features must communicate with the backend and MongoDB database.
+
+# 02. PROJECT OBJECTIVES
+
+- Build a premium departmental website.
+- Provide academic information to students and public visitors.
+- Centralize departmental announcements and resources.
+- Provide secure role-based academic workspaces.
+- Allow administrators to manage website content without modifying source code.
+- Maintain a consistent design system across the application.
+- Support multiple themes and appearance modes.
+- Ensure responsiveness across modern devices.
+- Maintain modular, reusable and scalable source code.
+- Avoid unnecessary dependencies and infrastructure complexity.
+
+# 03. MANDATORY TECHNOLOGY STACK
+
+## Frontend
+
+- React
+- TypeScript
+- Vite
+- Tailwind CSS
+- React Router
+- Lucide React
+- TanStack Query
+- React Hook Form
+- Zod
+- Recharts
+
+## Backend
+
+- Python
+- FastAPI
+- PyMongo
+- Pydantic
+- Uvicorn
+- Argon2 password hashing
+- Python dotenv
+
+## Database
+
+- MongoDB Community Server for local development.
+- MongoDB Compass for visual database management.
+- Authenticated MongoDB deployment for production.
+
+## Development Tools
+
+- Visual Studio Code
+- Git
+- GitHub
+- Windows CMD and PowerShell
+- Python virtual environment
+- Node.js and npm
+- Swagger API documentation
+
+## Mandatory Technology Rules
+
+1. Tailwind CSS must be the primary frontend styling framework.
+2. MongoDB must be the primary application database.
+3. Do not introduce PostgreSQL, MySQL or SQLite as alternative application databases without explicit approval.
+4. Do not use SQLAlchemy or relational ORM dependencies.
+5. Use reusable Tailwind utility classes and centralized theme tokens.
+6. Custom CSS should be limited to global styles, theme variables, specialized animations and necessary browser-specific behavior.
+7. TypeScript must be used for frontend application logic.
+8. All sensitive database operations must occur through the backend.
+9. Never expose MongoDB credentials to the frontend.
+10. Existing functionality must remain operational during technology migrations.
+
+# 04. SYSTEM ARCHITECTURE
+
+Architecture Type: Modular Monolith
+
+Application flow:
+
+Public Visitors / Authenticated Users
+    |
+React + TypeScript + Tailwind CSS
+    |
+Frontend API Service Layer
+    |
+FastAPI REST API
+    |
+Authentication and Authorization
+    |
+Business Logic / Services
+    |
+MongoDB Repository Layer
+    |
+MongoDB Database
+
+The frontend and backend must remain independently maintainable.
+
+The backend must contain separate routers, services, schemas, repositories, configuration and security utilities.
+
+Avoid microservices until there is a demonstrated requirement.
+
+# 05. USER ROLES AND AUTHENTICATION
+
+The system must support four authenticated roles and unauthenticated public visitors.
+
+## Public Visitor
+
+- Access public website.
+- Browse departmental information.
+- View published notices.
+- View faculty information.
+- Explore events and projects.
+- Access public resources.
+- Submit enquiries.
+
+## Administrator
+
+- Complete authorized system administration.
+- User account management.
+- Student and faculty management.
+- CMS management.
+- Academic configuration.
+- Theme management.
+- Media management.
+- Analytics.
+- Audit logs.
+- Backup and restore.
+- System settings.
+
+## Head of Department (HOD)
+
+- Department overview.
+- Academic monitoring.
+- Faculty coordination.
+- Student performance monitoring.
+- Attendance reports.
+- Department reports.
+- Event and project approvals.
+- Department announcements, subject to permissions.
+
+## Faculty
+
+- Personal dashboard.
+- Assigned subjects and classes.
+- Attendance management.
+- Assignment management.
+- Study material uploads.
+- Internal marks management.
+- Timetable.
+- Project guidance.
+- Student academic records within assigned scope.
+
+## Student
+
+- Personal dashboard.
+- Profile.
+- Attendance.
+- Timetable.
+- Study materials.
+- Assignments.
+- Assignment submissions.
+- Examination results.
+- Project information.
+- Event registration.
+- Placement opportunities.
+- Notifications.
+- Feedback.
+
+## Authentication Requirements
+
+- Single unified login page.
+- Backend-controlled role verification.
+- Secure session management.
+- HTTP-only authentication cookies.
+- Session expiration.
+- Logout functionality.
+- Password hashing.
+- Protected frontend routes.
+- Server-side permission checks.
+- Admin-controlled account creation.
+- Password change and authorized reset.
+- Login rate limiting.
+
+Never rely exclusively on frontend route protection.
+
+# 06. PUBLIC WEBSITE STRUCTURE
+
+The website must contain the following 15 primary public pages.
+
+## 06.01 Home
+
+Purpose: Introduce the department and provide quick access to important resources.
+
+Components:
+
+- Department branding.
+- Premium hero section.
+- Department introduction.
+- Quick-access navigation.
+- Latest announcements.
+- Department highlights.
+- Upcoming events.
+- Featured projects.
+- Faculty highlights.
+- Research highlights.
+- Placement overview.
+- Department statistics.
+- Gallery preview.
+- Call-to-action sections.
+- Professional footer.
+
+All statistics must originate from verified records or approved CMS content.
+
+## 06.02 About
+
+- Department introduction.
+- Department history.
+- Vision.
+- Mission.
+- Objectives.
+- Academic philosophy.
+- Department milestones.
+- Educational opportunities.
+
+## 06.03 HOD Desk
+
+- HOD profile.
+- Profile photograph.
+- Designation.
+- Official message.
+- Qualifications.
+- Department priorities.
+- Professional achievements.
+- Official contact information.
+
+## 06.04 Faculty
+
+- Faculty directory.
+- Profile photographs.
+- Designations.
+- Qualifications.
+- Specializations.
+- Search.
+- Filters.
+- Individual faculty profiles.
+- Research contributions.
+- Assigned subjects where appropriate.
+- Official contact information.
+
+## 06.05 Academics
+
+- Academic programs.
+- Academic year.
+- Semester selection.
+- Curriculum.
+- Subject information.
+- Syllabus.
+- Academic calendar.
+- Examination schedules.
+- Academic regulations.
+- Downloadable resources.
+
+## 06.06 Infrastructure
+
+- Computer laboratories.
+- Laboratory photographs.
+- Available facilities.
+- Hardware and software information.
+- Research facilities.
+- Learning resources.
+- Laboratory descriptions.
+
+## 06.07 Achievements
+
+- Student achievements.
+- Faculty achievements.
+- Academic awards.
+- Technical competitions.
+- Certifications.
+- Achievement timeline.
+- Category filters.
+- Achievement details.
+
+## 06.08 Events
+
+- Upcoming events.
+- Past events.
+- Workshops.
+- Seminars.
+- Technical competitions.
+- Guest lectures.
+- Event details.
+- Registration.
+- Registration deadlines.
+- Event gallery.
+- Participation records.
+
+## 06.09 Gallery
+
+- Responsive image gallery.
+- Album management.
+- Category filters.
+- Image lightbox.
+- Image captions.
+- Lazy loading.
+- Optimized thumbnails.
+- Event-based albums.
+
+## 06.10 Placements
+
+- Placement announcements.
+- Internship opportunities.
+- Job opportunities.
+- Recruiter information.
+- Verified placement statistics.
+- Career resources.
+- Training activities.
+- Placement success stories.
+
+## 06.11 Research
+
+- Research areas.
+- Publications.
+- Research projects.
+- Faculty contributions.
+- Conferences.
+- Research collaborations.
+- Publication links.
+- Research category filters.
+
+## 06.12 Projects
+
+- Student project showcase.
+- Project categories.
+- Technology filters.
+- Project descriptions.
+- Project screenshots.
+- Team information with appropriate consent.
+- Guide information.
+- GitHub repository links.
+- Demo links.
+- Project status.
+
+## 06.13 Notice Board
+
+- Published notices.
+- Pinned notices.
+- Notice categories.
+- Search.
+- Date filters.
+- Priority indicators.
+- Attachments.
+- Notice details.
+- Archived notices.
+- Expiration dates.
+
+## 06.14 Downloads
+
+- Syllabus documents.
+- Academic forms.
+- Question papers.
+- Department documents.
+- Academic calendars.
+- Resource categories.
+- Search.
+- File type indicators.
+- File size information.
+- Download actions.
+
+## 06.15 Contact
+
+- Department contact information.
+- Official email.
+- Official telephone.
+- Department address.
+- Office hours.
+- Enquiry form.
+- Location map when verified.
+- Frequently asked questions.
+
+# 07. UI AND UX DESIGN SYSTEM
+
+Design Direction: Premium Academic Editorial + Modern Minimal SaaS
+
+The public website must look like a professional educational institution website.
+
+Private dashboards must follow a modern productivity-oriented SaaS design.
+
+Avoid identical generic card grids on every page.
+
+## Visual Requirements
+
+- Strong visual hierarchy.
+- Balanced whitespace.
+- Professional typography.
+- Editorial page compositions.
+- Consistent alignment.
+- Subtle borders.
+- Controlled shadows.
+- High-quality department imagery.
+- Clear navigation.
+- Accessible contrast.
+- Purpose-driven animations.
+- Responsive component layouts.
+
+## Typography
+
+Recommended fonts:
+
+- Headings: Plus Jakarta Sans.
+- Body: Inter.
+- Technical content: JetBrains Mono.
+
+Use locally hosted fonts or system fallbacks when appropriate.
+
+## Design Tokens
+
+- Base spacing unit: 4px.
+- Standard card radius: 12px.
+- Button radius: 8px.
+- Input radius: 8px.
+- Modal radius: 16px.
+- Standard transitions: 150–250ms.
+- Consistent typography scale.
+- Centralized semantic color variables.
+
+All design tokens must be integrated with Tailwind CSS.
+
+# 08. UNIVERSAL THEME SYSTEM
+
+The application must support six built-in themes.
+
+## Theme 01 — Academic Blue
+
+Primary: #2563EB  
+Secondary: #0F172A  
+Background: #F1F5F9  
+
+Style: Professional academic identity.
+
+## Theme 02 — Noir Minimal
+
+Primary: #52525B  
+Secondary: #18181B  
+Background: #F4F4F5  
+
+Style: Premium monochrome minimalism.
+
+## Theme 03 — Emerald Tech
+
+Primary: #047857  
+Secondary: #064E3B  
+Background: #ECFDF5  
+
+Style: Modern technical identity.
+
+## Theme 04 — Royal Indigo
+
+Primary: #4F46E5  
+Secondary: #312E81  
+Background: #EEF2FF  
+
+Style: Elegant contemporary academic design.
+
+## Theme 05 — Modern Slate
+
+Primary: #475569  
+Secondary: #1E293B  
+Background: #F1F5F9  
+
+Style: Neutral enterprise appearance.
+
+## Theme 06 — Academic Maroon
+
+Primary: #9F1239  
+Secondary: #4C0519  
+Background: #FFF1F2  
+
+Style: Traditional academic elegance.
+
+## Appearance Modes
+
+Every theme must support:
+
+- Light mode.
+- Dark mode.
+- System mode.
+
+Total theme and appearance combinations: 18.
+
+## Theme Requirements
+
+- Centralized theme engine.
+- Tailwind-compatible CSS variables.
+- Semantic background, text, border and accent tokens.
+- No duplicated components for individual themes.
+- Persistent theme preferences.
+- Local storage for anonymous preferences.
+- MongoDB-backed authenticated preferences.
+- Safe default theme fallback.
+- Consistent chart colors.
+- Accessible contrast.
+- Protected built-in themes.
+
+## Advanced Theme Studio
+
+- Theme preview.
+- Color customization.
+- Typography customization.
+- Border radius customization.
+- Draft themes.
+- Publish themes.
+- Theme revision history.
+- Reset to default.
+- Import and export validated theme configuration.
+
+Do not allow arbitrary JavaScript or unsafe CSS injection through theme settings.
+
+# 09. RESPONSIVE DESIGN
+
+The entire application must support:
+
+- Mobile phones.
+- Tablets.
+- Laptops.
+- Desktop computers.
+- Large monitors.
+
+Required viewport testing:
+
+- 320px
+- 360px
+- 390px
+- 414px
+- 640px
+- 768px
+- 1024px
+- 1280px
+- 1440px
+- 1920px
+- 2560px
+
+Responsive behavior:
+
+- Mobile-friendly navigation.
+- Collapsible dashboard sidebar.
+- Responsive tables.
+- Touch-friendly buttons.
+- Adaptive typography.
+- Responsive images.
+- Flexible card layouts.
+- Responsive charts.
+- Accessible forms.
+- No unintended horizontal scrolling.
+- No clipped content.
+- No overlapping controls.
+
+Browser compatibility targets:
+
+- Google Chrome.
+- Microsoft Edge.
+- Mozilla Firefox.
+- Safari.
+- Android Chrome.
+- iOS Safari.
+
+# 10. REUSABLE COMPONENT LIBRARY
+
+## Navigation Components
+
+- Header.
+- Department branding.
+- Desktop navigation.
+- Mega menu.
+- Mobile navigation.
+- Dashboard sidebar.
+- Breadcrumbs.
+- Global search.
+- Theme switcher.
+- User menu.
+- Notification menu.
+- Footer.
+
+## UI Components
+
+- Buttons.
+- Cards.
+- Badges.
+- Avatars.
+- Tooltips.
+- Tabs.
+- Accordions.
+- Dropdowns.
+- Dialogs.
+- Drawers.
+- Pagination.
+- Skeleton loaders.
+- Progress indicators.
+- Empty states.
+- Error states.
+- Confirmation dialogs.
+- Toast notifications.
+
+## Form Components
+
+- Text input.
+- Password input.
+- Textarea.
+- Select.
+- Search input.
+- Checkbox.
+- Radio button.
+- Date picker.
+- File uploader.
+- Image uploader.
+- Validation messages.
+
+## Academic Components
+
+- Faculty profile card.
+- Student profile card.
+- Attendance table.
+- Timetable grid.
+- Assignment card.
+- Result table.
+- Notice card.
+- Event card.
+- Project card.
+- Resource card.
+- Gallery album.
+- Achievement timeline.
+
+## Analytics Components
+
+- KPI cards.
+- Line charts.
+- Bar charts.
+- Donut charts.
+- Attendance trends.
+- Date range filters.
+- Responsive data tables.
+
+# 11. ADMINISTRATION AND CMS
+
+The admin dashboard must provide centralized management of the website and academic system.
+
+## CMS Modules
+
+- Dashboard overview.
+- Homepage management.
+- Public page management.
+- HOD profile management.
+- Faculty content management.
+- Academic content management.
+- Infrastructure management.
+- Achievements management.
+- Event management.
+- Gallery management.
+- Placement management.
+- Research management.
+- Project management.
+- Notice management.
+- Download management.
+- Contact management.
+- Enquiry management.
+- Media library.
+- Navigation management.
+- Theme management.
+- SEO settings.
+- System settings.
+
+## CMS Operations
+
+- Create.
+- Read.
+- Update.
+- Delete.
+- Search.
+- Filter.
+- Preview.
+- Draft.
+- Publish.
+- Unpublish.
+- Archive.
+- Restore where supported.
+- Revision history.
+- Audit logging.
+
+Published content must appear on public pages without source code changes.
+
+Draft content must never be accessible through public APIs.
+
+# 12. STUDENT MANAGEMENT
+
+- Student registration by authorized staff.
+- Unique student identifier.
+- Roll number.
+- Enrollment number.
+- Academic year.
+- Semester.
+- Division.
+- Batch.
+- Profile information.
+- Account status.
+- Academic history.
+- Student search.
+- Student filters.
+- Authorized CSV import and export.
+- Student account activation and deactivation.
+
+Collect only information necessary for legitimate academic purposes.
+
+# 13. FACULTY MANAGEMENT
+
+- Faculty profile.
+- Employee identifier.
+- Designation.
+- Qualifications.
+- Department.
+- Specialization.
+- Assigned subjects.
+- Assigned classes.
+- Faculty timetable.
+- Research contributions.
+- Project guidance.
+- Account status.
+- Faculty search.
+- Faculty filters.
+
+Separate public faculty information from private employment records.
+
+# 14. ACADEMIC MANAGEMENT
+
+- Academic years.
+- Semesters.
+- Divisions.
+- Batches.
+- Subjects.
+- Subject codes.
+- Curriculum.
+- Subject allocations.
+- Faculty allocations.
+- Student enrollments.
+- Academic calendar.
+- Academic sessions.
+
+Academic modules must use shared academic configuration instead of hardcoded values.
+
+# 15. ATTENDANCE MANAGEMENT
+
+- Class selection.
+- Subject selection.
+- Date selection.
+- Student attendance marking.
+- Present status.
+- Absent status.
+- Approved leave status.
+- Attendance correction.
+- Daily attendance.
+- Subject-wise attendance.
+- Attendance percentage.
+- Monthly reports.
+- Attendance trends.
+- Configurable attendance threshold.
+- Defaulter reports.
+- Authorized CSV export.
+
+Students must only access their own attendance records.
+
+Prevent duplicate attendance records using appropriate unique indexes.
+
+# 16. TIMETABLE MANAGEMENT
+
+- Class timetable.
+- Faculty timetable.
+- Laboratory timetable.
+- Subject allocation.
+- Lecture periods.
+- Practical periods.
+- Room allocation.
+- Weekly calendar view.
+- Timetable conflict detection.
+- Timetable updates.
+- Printable timetable.
+- PDF export in a later phase.
+
+Automatic timetable generation is optional and must not delay the core implementation.
+
+# 17. LEARNING AND ASSIGNMENTS
+
+- Subject-wise study materials.
+- Lecture notes.
+- PDF documents.
+- Presentations.
+- Reference links.
+- Question papers.
+- Assignment creation.
+- Assignment instructions.
+- Submission deadlines.
+- Student submissions.
+- Submission status.
+- Faculty feedback.
+- Assignment grading.
+- Late submission indicators.
+- Private submission storage.
+
+# 18. EXAMINATION AND RESULTS
+
+- Examination configuration.
+- Examination schedules.
+- Subject-wise marks.
+- Internal assessment.
+- Practical marks.
+- Maximum marks validation.
+- Result calculation.
+- Draft results.
+- Result publication.
+- Student result history.
+- Authorized result reports.
+
+Students must only access their own published results.
+
+# 19. PROJECT MANAGEMENT
+
+- Project creation.
+- Project title.
+- Project description.
+- Technology stack.
+- Project team.
+- Assigned guide.
+- Project milestones.
+- Submission records.
+- GitHub links.
+- Demo links.
+- Project screenshots.
+- Project status.
+- Faculty feedback.
+- Project approval.
+- Public showcase after approval.
+
+# 20. EVENT MANAGEMENT
+
+- Event creation.
+- Event category.
+- Event description.
+- Venue.
+- Event schedule.
+- Registration opening date.
+- Registration closing date.
+- Participant limit.
+- Student registration.
+- Duplicate registration prevention.
+- Registration cancellation.
+- Participant management.
+- Event attendance.
+- Event completion.
+- Event gallery.
+- Event reports.
+
+Registration limits must be enforced by the backend.
+
+# 21. PLACEMENT MANAGEMENT
+
+- Company profiles.
+- Job postings.
+- Internship postings.
+- Eligibility requirements.
+- Application deadlines.
+- Application links.
+- Training activities.
+- Placement records.
+- Verified placement statistics.
+- Student application tracking.
+- Placement reports.
+
+Sensitive student placement information must remain private.
+
+# 22. NOTIFICATION AND FEEDBACK SYSTEM
+
+## Notifications
+
+- Department announcements.
+- Assignment notifications.
+- Attendance notifications.
+- Result publication notifications.
+- Event reminders.
+- Placement announcements.
+- Read and unread states.
+- Role-specific notifications.
+
+## Feedback
+
+- Student feedback.
+- Department suggestions.
+- General enquiries.
+- Feedback categories.
+- Feedback status.
+- Authorized response management.
+- Spam protection.
+
+# 23. MONGODB DATABASE DESIGN
+
+Database Name: cse_portal
+
+Use MongoDB collections with validated document structures.
+
+## Authentication Collections
+
+- users
+- roles
+- permissions
+- sessions
+- user_preferences
+
+## Department Collections
+
+- department_settings
+- faculty
+- students
+- academic_years
+- semesters
+- divisions
+- batches
+- subjects
+- enrollments
+- faculty_allocations
+
+## Academic Collections
+
+- attendance
+- timetable
+- assignments
+- assignment_submissions
+- study_materials
+- examinations
+- marks
+- results
+- projects
+- project_teams
+- project_milestones
+
+## Public Website Collections
+
+- content
+- pages
+- notices
+- events
+- event_registrations
+- achievements
+- research_publications
+- gallery_albums
+- media
+- downloads
+- placements
+- companies
+- internships
+
+## System Collections
+
+- notifications
+- feedback
+- enquiries
+- themes
+- theme_versions
+- site_settings
+- audit_logs
+- counters
+- backup_history
+- schema_versions
+
+These are target collections. Create collections and indexes incrementally as modules are implemented.
+
+## Database Rules
+
+- Use ObjectId identifiers for new documents where appropriate.
+- Preserve existing numeric content identifiers until a compatible migration is implemented.
+- Use explicit document references for related entities.
+- Embed small bounded data when appropriate.
+- Avoid unbounded arrays.
+- Use UTC timestamps.
+- Maintain created_at and updated_at fields.
+- Validate documents using Pydantic.
+- Use unique indexes for unique identifiers.
+- Use compound indexes for common queries.
+- Use TTL indexes for expired sessions.
+- Use pagination for large collections.
+- Prevent unauthorized document access.
+- Never store plaintext passwords.
+- Never expose internal credentials.
+- Maintain explicit schema migration scripts.
+- Use atomic operations for concurrency-sensitive updates.
+
+Do not create duplicate collections for the same responsibility without a documented migration plan.
+
+# 24. REST API ARCHITECTURE
+
+Target API structure:
+
+/api/v1/auth
+/api/v1/users
+/api/v1/students
+/api/v1/faculty
+/api/v1/academics
+/api/v1/attendance
+/api/v1/timetable
+/api/v1/assignments
+/api/v1/submissions
+/api/v1/materials
+/api/v1/examinations
+/api/v1/results
+/api/v1/projects
+/api/v1/events
+/api/v1/placements
+/api/v1/notices
+/api/v1/content
+/api/v1/media
+/api/v1/downloads
+/api/v1/notifications
+/api/v1/feedback
+/api/v1/themes
+/api/v1/analytics
+/api/v1/settings
+/api/v1/admin
+/api/v1/admin/integrations
+/api/v1/profile
+/api/v1/health
+
+Existing /api endpoints remain compatible via shared router aliases alongside /api/v1.
+
+## API Requirements
+
+- Correct HTTP methods.
+- Consistent response structures.
+- Appropriate HTTP status codes.
+- Request validation.
+- Response schemas.
+- Authentication dependencies.
+- Role-based authorization.
+- Object-level authorization.
+- Pagination.
+- Search.
+- Filtering.
+- Sorting.
+- Structured error responses.
+- Swagger documentation.
+- Database connection health checks.
+
+# 25. TARGET PROJECT FOLDER STRUCTURE
+
+CSE-PORTAL/
+    frontend/
+        public/
+        src/
+            app/
+            assets/
+            components/
+                ui/
+                navigation/
+                cards/
+                forms/
+                tables/
+                charts/
+                feedback/
+            layouts/
+                PublicLayout.tsx
+                AuthLayout.tsx
+                DashboardLayout.tsx
+            pages/
+                public/
+                admin/
+                hod/
+                faculty/
+                student/
+                auth/
+            features/
+                auth/
+                cms/
+                academics/
+                attendance/
+                timetable/
+                assignments/
+                examinations/
+                projects/
+                events/
+                placements/
+            services/
+            hooks/
+            routes/
+            stores/
+            themes/
+            types/
+            utils/
+            styles/
+            tests/
+            main.tsx
+        package.json
+        vite.config.ts
+        tsconfig.json
+
+    backend/
+        app/
+            api/
+                v1/
+            core/
+            database/
+            schemas/
+            repositories/
+            services/
+            middleware/
+            dependencies/
+            security/
+            utils/
+            main.py
+        tests/
+        migrations/
+        scripts/
+        requirements.txt
+        .env.example
+
+    database/
+        seeds/
+        indexes/
+        migrations/
+
+    storage/
+        public/
+        private/
+        temporary/
+
+    backups/
+
+    scripts/
+
+    docs/
+
+    .github/
+        workflows/
+
+    .gitignore
+    README.md
+    DEVELOPMENT.txt
+    CHANGELOG.md
+    LICENSE
+    start-cse-portal.bat
+
+This is the target structure, not a representation of files already implemented.
+
+Refactor the existing project incrementally.
+
+# 26. SECURITY REQUIREMENTS
+
+- Argon2 password hashing.
+- Secure authentication sessions.
+- HTTP-only cookies.
+- Secure cookies in production.
+- CSRF protection.
+- Restricted CORS configuration.
+- Login rate limiting.
+- Request validation.
+- Server-side authorization.
+- Object-level permission checks.
+- MongoDB query injection prevention.
+- XSS prevention.
+- Safe file uploads.
+- File extension and MIME validation.
+- Upload size limits.
+- Randomized storage filenames.
+- Private file access authorization.
+- Path traversal prevention.
+- Security headers.
+- Audit logs.
+- Session expiration.
+- Sensitive error redaction.
+- Environment variable management.
+- Dependency vulnerability checks.
+- Database authentication in production.
+- HTTPS in production.
+
+Faculty access must be restricted to assigned students, subjects and classes.
+
+No real student data, private academic records, database credentials or production secrets may be committed to GitHub.
+
+Use synthetic development records until institutional authorization and applicable privacy requirements are satisfied.
+
+# 27. PERFORMANCE REQUIREMENTS
+
+- Route-based code splitting.
+- Lazy loading.
+- Optimized images.
+- Responsive image sizes.
+- Local or optimized fonts.
+- Request deduplication.
+- API caching where appropriate.
+- MongoDB indexes.
+- Server-side pagination.
+- Avoid unnecessary re-renders.
+- Avoid excessive animation.
+- Minimize frontend bundle size.
+- Avoid unnecessary dependencies.
+- Production asset compression.
+- Efficient database projections.
+
+Performance targets:
+
+- Lighthouse Performance: 90+ where reasonably achievable.
+- Accessibility: 95+ target.
+- Best Practices: 95+ target.
+- SEO: 95+ target for public pages.
+- LCP: 2.5 seconds or less under defined representative conditions.
+- CLS: 0.1 or less.
+- INP: 200ms or less.
+
+Targets must be measured rather than assumed.
+
+# 28. ACCESSIBILITY REQUIREMENTS
+
+Target: WCAG 2.2 AA.
+
+- Semantic HTML.
+- Keyboard navigation.
+- Visible focus indicators.
+- Accessible form labels.
+- Accessible validation errors.
+- Screen reader compatibility.
+- Accessible dialogs.
+- Proper heading hierarchy.
+- Meaningful alternative text.
+- Reduced motion support.
+- Sufficient contrast across all themes.
+- Skip navigation links.
+- Accessible tables.
+- Accessible charts and textual alternatives.
+
+# 29. SEO REQUIREMENTS
+
+Public pages must support:
+
+- Unique page titles.
+- Meta descriptions.
+- Semantic headings.
+- Canonical URLs.
+- Open Graph metadata.
+- Sitemap.
+- Robots configuration.
+- Structured data where appropriate.
+- Clean URLs.
+- Optimized page performance.
+- Social sharing previews.
+
+Private dashboards must not be indexed.
+
+Evaluate prerendering or server rendering if the React SPA cannot satisfy public page discoverability requirements.
+
+# 30. BACKUP AND RECOVERY
+
+- MongoDB database backups.
+- Media storage backups.
+- Configuration backups without exposed secrets.
+- Timestamped backup names.
+- Backup verification.
+- Restore procedures.
+- Restore testing.
+- Backup retention policy.
+- Backup history.
+
+Never commit database backups containing private records to GitHub.
+
+Do not perform destructive database operations without explicit authorization and an appropriate recovery plan.
+
+# 31. LOCAL DEVELOPMENT CONFIGURATION
+
+Frontend URL:
+http://127.0.0.1:5173
+
+Backend URL:
+http://127.0.0.1:8000
+
+Swagger Documentation:
+http://127.0.0.1:8000/docs
+
+MongoDB URI:
+mongodb://127.0.0.1:27017
+
+MongoDB Database:
+cse_portal
+
+Backend environment variables:
+
+MONGODB_URI=mongodb://127.0.0.1:27017
+MONGODB_DATABASE=cse_portal
+APP_ORIGIN=http://127.0.0.1:5173
+COOKIE_SECURE=false
+API_KEYS_MASTER_KEY=<32+ character base64/urlsafe secret generated outside git>
+
+These settings are for local development only.
+
+Production must use authenticated database access, secure configuration and HTTPS.
+
+# 32. WINDOWS PROJECT LAUNCHER
+
+Maintain start-cse-portal.bat in the root directory.
+
+Launcher responsibilities:
+
+- Validate project paths.
+- Check Python availability.
+- Check Node.js and npm availability.
+- Create Python virtual environment when missing.
+- Install backend dependencies.
+- Install frontend dependencies.
+- Initialize missing environment configuration.
+- Check MongoDB connectivity.
+- Initialize database indexes.
+- Support initial account setup.
+- Start FastAPI backend.
+- Start Vite frontend.
+- Verify frontend readiness.
+- Verify backend readiness.
+- Display server URLs.
+- Open website in browser.
+- Report startup failures clearly.
+
+Do not silently overwrite local environment files.
+
+Git synchronization should remain explicit or use a safe, optional fast-forward-only update process.
+
+# 33. GITHUB DEVELOPMENT WORKFLOW
+
+Repository:
+https://github.com/krushnakaale/CSE-PORTAL
+
+Primary Branch:
+main
+
+Current workflow preference:
+Authorized updates directly to main.
+
+Before every update:
+
+1. Inspect the current repository.
+2. Understand existing implementation.
+3. Identify affected files.
+4. Preserve working functionality.
+5. Implement scoped changes.
+6. Run available tests.
+7. Run frontend production build.
+8. Check backend syntax and API behavior.
+9. Review changes for secrets.
+10. Commit with a meaningful message.
+11. Push without force.
+12. Verify the resulting commit.
+
+Commit conventions:
+
+- feat: New functionality.
+- fix: Bug fixes.
+- refactor: Internal restructuring.
+- style: UI and styling changes.
+- docs: Documentation.
+- test: Test coverage.
+- perf: Performance improvements.
+- security: Security improvements.
+- chore: Maintenance.
+
+Local synchronization commands:
+
+cd "C:\Users\Asus\Downloads\CSE-PORTAL"
+git pull --ff-only origin main
+code .
+
+Project startup:
+
+.\start-cse-portal.bat
+
+Never automatically discard uncommitted local changes.
+
+# 34. TESTING STRATEGY
+
+## Frontend Testing
+
+- TypeScript checks.
+- ESLint.
+- Component tests.
+- Form validation tests.
+- Navigation tests.
+- Authentication UI tests.
+- Theme switching tests.
+- Responsive layout tests.
+- Production build verification.
+
+## Backend Testing
+
+- API endpoint tests.
+- Authentication tests.
+- Authorization tests.
+- MongoDB integration tests.
+- Validation tests.
+- CRUD tests.
+- Session expiration tests.
+- File upload tests.
+- Error handling tests.
+
+## End-to-End Testing
+
+Use Playwright or equivalent browser testing.
+
+Required scenarios:
+
+- Public website navigation.
+- All 15 public pages.
+- All four login roles.
+- Login and logout.
+- Unauthorized access rejection.
+- CMS publishing.
+- Student record isolation.
+- Faculty assignment restrictions.
+- Attendance operations.
+- Assignment submissions.
+- Result publication.
+- Event registration.
+- Theme persistence.
+- Responsive navigation.
+- Database persistence after restart.
+
+Test all six themes in light, dark and system appearance modes.
+
+# 35. DEVELOPMENT ROADMAP
+
+## Phase 01 — Foundation
+
+- React and TypeScript setup.
+- FastAPI setup.
+- MongoDB integration.
+- Environment configuration.
+- GitHub repository.
+- Windows launcher.
+- Basic authentication.
+
+## Phase 02 — Architecture and Tailwind Migration
+
+- Install and configure Tailwind CSS.
+- Refactor frontend into reusable modules.
+- Refactor backend into modular services.
+- Establish semantic design tokens.
+- Preserve existing UI functionality.
+- Establish routing and API services.
+
+## Phase 03 — Universal Theme System
+
+- Six built-in themes.
+- Light, dark and system modes.
+- Theme persistence.
+- Responsive component library.
+- Theme compatibility testing.
+
+## Phase 04 — Complete Public Website
+
+- Design all 15 public pages.
+- Implement distinct page layouts.
+- Implement navigation.
+- Implement search and filters.
+- Connect published MongoDB content.
+- Add proper loading and empty states.
+
+## Phase 05 — Authentication and Dashboards
+
+- Unified login.
+- Admin dashboard.
+- HOD dashboard.
+- Faculty dashboard.
+- Student dashboard.
+- Backend permissions.
+- Dashboard navigation.
+
+## Phase 06 — Advanced CMS
+
+- Structured page content.
+- Content editor.
+- Draft and publish workflow.
+- Media library.
+- Gallery management.
+- Notice management.
+- Downloads.
+- Revision history.
+
+## Phase 07 — Academic Administration
+
+- Student management.
+- Faculty management.
+- Academic configuration.
+- Subject allocation.
+- Enrollment management.
+
+## Phase 08 — Academic Features
+
+- Structured attendance.
+- Timetable.
+- Study materials.
+- Assignments.
+- Assignment submissions.
+- Examination management.
+- Results.
+
+## Phase 09 — Department Activities
+
+- Projects.
+- Events.
+- Event registration.
+- Achievements.
+- Research.
+- Placements.
+
+## Phase 10 — Analytics and Communication
+
+- Dashboard analytics.
+- Notifications.
+- Reports.
+- Feedback.
+- Enquiries.
+- Authorized data exports.
+
+## Phase 11 — Advanced Theme Studio
+
+- Theme customization.
+- Theme previews.
+- Theme drafts.
+- Theme revisions.
+- Theme publishing.
+
+## Phase 12 — Security and Quality Assurance
+
+- Security audit.
+- Permission testing.
+- Responsive testing.
+- Accessibility testing.
+- Performance optimization.
+- Database integrity testing.
+
+## Phase 13 — Backup and Release
+
+- Database backup.
+- Media backup.
+- Restore verification.
+- Production configuration.
+- Deployment documentation.
+- Release candidate.
+- Final acceptance testing.
+
+# 36. CURRENT IMPLEMENTATION BASELINE
+
+Based on the current repository implementation:
+
+- Tailwind CSS v4 + React + TypeScript modular frontend (`components/`, `layouts/`, `pages/public/`, `pages/dashboard/`, `pages/auth/`, `routes/`, `services/`, `themes/`).
+- Route-based code splitting with React Router and TanStack Query.
+- Distinct purpose-driven layouts across all 15 public pages (`/`, `/about`, `/hod-desk`, `/faculty`, `/academics`, `/infrastructure`, `/achievements`, `/events`, `/gallery`, `/placements`, `/research`, `/projects`, `/projects/:id`, `/notices`, `/downloads`, `/contact`), removing repetitive promo banners and sidebars.
+- Six protected theme presets × light/dark/system modes + MongoDB user preferences + Theme Studio (`draft`/`publish`/allowlisted tokens).
+- Modular FastAPI backend (`backend/app/...`) mounting `/api/v1/*` and compatibility `/api/*` routes with MongoDB indexes.
+- Argon2 authentication, HTTP-only Strict cookies, Origin/CSRF guard, login rate limiting, security response headers, and recent re-authentication enforcement for key vault operations.
+- Advanced User Profile & Account Settings (`/portal/profile`) for Admin, HOD, Faculty, and Student: profile photo upload (validated MIME/magic bytes), object-level restriction keeping institutional fields (`role`, `enrollment_number`, `employee_id`, `semester`, `division`) Admin-only, password change, notification preferences, active session list & remote revocation, and audit history.
+- Secure Integration & API Key Manager (`Settings -> Integrations -> API Keys`): AES-256-GCM credential encryption bound with AAD (`API_KEYS_MASTER_KEY` outside MongoDB, failing securely when unset), masked readout only, rotation, rollback, disable/delete, environment-managed read-only entries, audit history, and SSRF-safe allowlisted test endpoints.
+- Structured Academic Suite (`/api/v1/subjects`, `/attendance` unique-indexed percentage calculation, `/timetable` conflict validation, `/assignments` & graded `/submissions`, `/results` draft/published isolation) alongside CMS revisions, media uploads, notifications, feedback, enquiries, and analytics charts.
+- Automated backend integration suite (`backend/tests/test_api.py`) and Chromium Playwright responsive/theme E2E checks (`backend/tests/test_e2e_browser.py`).
+
+Latest base reference commit before feature upgrade:
+0867ced1c88173f786ba70efa576d96718498288
+
+## Remaining Production Hardening Work
+
+- External HTTPS / reverse proxy TLS termination and `COOKIE_SECURE=true` in production deployment.
+- Authenticated MongoDB user credentials and automated database backup/restore cron/runbook.
+- Authenticated Playwright E2E scripts covering logged-in UI flows in CI alongside public route tests.
+- External Lighthouse/WCAG audit measurements in production environment.
+- Legacy `db.academic` text logs remain alongside structured collections for backward compatibility.
+
+Do not describe planned features as completed features.
+
+# 37. AI CODING AGENT DEVELOPMENT INSTRUCTIONS
+
+Any AI coding agent working on CSE-PORTAL must follow this document.
+
+Mandatory instructions:
+
+1. Read DEVELOPMENT.txt before modifying the project.
+2. Inspect the existing codebase before implementation.
+3. Treat MongoDB and Tailwind CSS as mandatory technologies.
+4. Do not replace the approved technology stack without authorization.
+5. Preserve existing working functionality.
+6. Do not remove existing features to simplify development.
+7. Use reusable components.
+8. Maintain all six themes.
+9. Maintain responsive behavior.
+10. Avoid hardcoded academic records.
+11. Use real backend integration for dynamic features.
+12. Implement proper loading, error and empty states.
+13. Never create non-functional controls that appear operational.
+14. Clearly distinguish placeholders from implemented functionality.
+15. Do not fabricate department information or statistics.
+16. Do not expose credentials or private records.
+17. Implement backend permission checks.
+18. Maintain compatibility during migrations.
+19. Avoid unnecessary dependencies.
+20. Do not perform destructive operations without approval.
+21. Run relevant tests after every implementation.
+22. Update documentation when architecture changes.
+23. Use meaningful Git commit messages.
+24. Never force-push.
+25. Report actual implementation status honestly.
+
+Every development task must produce a completion report containing:
+
+- Phase and task name.
+- Implemented features.
+- Files created.
+- Files modified.
+- Dependencies added or removed.
+- Database changes.
+- API changes.
+- Security considerations.
+- Test commands executed.
+- Actual test results.
+- Known limitations.
+- Pending work.
+- Git commit identifier.
+- Local startup instructions.
+
+# 38. DEFINITION OF DONE
+
+A feature is complete only when:
+
+- Frontend UI is implemented.
+- Backend functionality is implemented where required.
+- MongoDB persistence is implemented where required.
+- Input validation works.
+- Authorization works.
+- Error handling works.
+- Loading states work.
+- Empty states work.
+- All applicable themes work.
+- Responsive behavior is verified.
+- Relevant tests pass.
+- Existing functionality remains operational.
+- Documentation is updated.
+- Changes are committed and verified.
+
+A successful GitHub push alone does not establish feature completion.
+
+# 39. FINAL ACCEPTANCE CRITERIA
+
+CSE-PORTAL may be considered release-ready only when:
+
+- All approved public pages are operational.
+- All four roles have functional dashboards.
+- Core academic modules are operational.
+- CMS supports dynamic content management.
+- MongoDB persistence is verified.
+- Tailwind CSS is the primary styling framework.
+- All six themes are operational.
+- Responsive testing is completed.
+- Security testing is completed.
+- Production build passes.
+- Database backup and restore are verified.
+- No critical unresolved defects remain.
+- Deployment documentation is complete.
+- Institutional data handling requirements are satisfied.
+
+---
+
+END OF DEVELOPMENT REPORT
+
+CSE-PORTAL
+Modern Department Website & Academic Management Platform
+
+Maintainability. Security. Accessibility. Performance.

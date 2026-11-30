@@ -1,8 +1,227 @@
-import React,{useEffect,useState} from 'react';import{createRoot}from'react-dom/client';import './style.css';import {AcademicWorkspace,EventRegistration} from './pages/AcademicWorkspace';import {PublicPage,pages} from './pages/PublicPage';
-const themes=['Academic Blue','Noir Minimal','Emerald Tech','Royal Indigo','Modern Slate','Academic Maroon'];
-type Entry={id:number,title:string,body:string,category:string,published:boolean};type User={role:string,username:string};
-async function api(path:string,method='GET',data?:unknown){const r=await fetch('/api/'+path,{method,headers:{'Content-Type':'application/json'},body:data===undefined?undefined:JSON.stringify(data)});if(!r.ok)throw Error('Request failed ('+r.status+')');return r.json()}
-function App(){const [page,P]=useState(location.hash.slice(1)||'Home'),[theme,T]=useState(localStorage.getItem('theme')||themes[0]),[mode,M]=useState(localStorage.getItem('mode')||'system'),[entries,E]=useState<Entry[]>([]),[user,U]=useState<User|null>(null),[error,X]=useState(''),[title,A]=useState(''),[body,B]=useState(''),[category,C]=useState('Notices'),[editing,I]=useState<number|null>(null),[published,S]=useState(false),[login,L]=useState(''),[password,W]=useState('');
-useEffect(()=>{const f=()=>P(location.hash.slice(1)||'Home');window.addEventListener('hashchange',f);api('me').then(U).catch(()=>{});return()=>window.removeEventListener('hashchange',f)},[]);useEffect(()=>{document.documentElement.dataset.theme=String(themes.indexOf(theme));document.documentElement.dataset.mode=mode;localStorage.setItem('theme',theme);localStorage.setItem('mode',mode)},[theme,mode]);function refresh(){api(user?.role==='admin'&&page==='Portal'?'admin/content':'content').then(E).catch(e=>X(e.message))}useEffect(()=>{refresh()},[page,user]);function run(f:()=>Promise<unknown>){X('');f().catch(e=>X(e.message))}function reset(){I(null);A('');B('');S(false)}
-return <><header><a className="brand" href="#Home">CSE<span> / PORTAL</span></a><nav>{['Home','About','Academics','Projects','Events','Notices'].map(p=><a key={p} href={'#'+p}>{p}</a>)}<details className="moremenu"><summary>Explore all</summary><div>{pages.slice(1).map(p=><a key={p} href={'#'+p} onClick={e=>e.currentTarget.closest('details')?.removeAttribute('open')}>{p}</a>)}</div></details></nav><div className="tools"><select aria-label="Theme" value={theme} onChange={e=>T(e.target.value)}>{themes.map(t=><option key={t}>{t}</option>)}</select><select aria-label="Appearance" value={mode} onChange={e=>M(e.target.value)}>{['light','dark','system'].map(m=><option key={m}>{m}</option>)}</select><a className="button" href={user?'#Portal':'#Login'}>{user?'Portal':'Sign in'}</a></div></header><main>{error&&<p role="alert" className="error">{error}</p>}{page==='Home'?<PublicPage key={page} page={page} entries={entries}/>:page==='Login'?<section className="auth"><h1>Welcome back.</h1><form onSubmit={e=>{e.preventDefault();run(async()=>{U(await api('login','POST',{username:login,password}));W('');location.hash='Portal'})}}><label>User ID<input required autoComplete="username" value={login} onChange={e=>L(e.target.value)}/></label><label>Password<input required type="password" autoComplete="current-password" value={password} onChange={e=>W(e.target.value)}/></label><button>Sign in</button></form></section>:page==='Portal'?user?<><div className="heading"><div><p className="eyebrow">PRIVATE WORKSPACE</p><h1>{user.role} dashboard</h1><p>Welcome, {user.username}</p></div><button onClick={()=>run(async()=>{await api('logout','POST');U(null);location.hash='Home'})}>Sign out</button></div><AcademicWorkspace user={user} api={api}/>{user.role==='student'&&<EventRegistration api={api} entries={entries}/>}{user.role==='admin'?<><h2>Content studio</h2><form className="editor" onSubmit={e=>{e.preventDefault();run(async()=>{await api('admin/content'+(editing?'/'+editing:''),editing?'PUT':'POST',{title,body,category,published});reset();refresh()})}}><label>Section<select value={category} onChange={e=>C(e.target.value)}>{pages.slice(1).map(p=><option key={p}>{p}</option>)}</select></label><label>Title<input required value={title} onChange={e=>A(e.target.value)}/></label><label>Content<textarea required value={body} onChange={e=>B(e.target.value)}/></label><label><input type="checkbox" checked={published} onChange={e=>S(e.target.checked)}/> Published</label><button>{editing?'Update':'Create'}</button><button type="button" onClick={reset}>Clear</button></form><div className="grid">{entries.map(e=><article key={e.id}><small>{e.category} · {e.published?'Published':'Draft'}</small><h3>{e.title}</h3><p>{e.body}</p><button onClick={()=>{I(e.id);A(e.title);B(e.body);C(e.category);S(e.published)}}>Edit</button> <button onClick={()=>{if(confirm('Delete this record?'))run(async()=>{await api('admin/content/'+e.id,'DELETE');refresh()})}}>Delete</button></article>)}</div></>:<article><h2>Academic workspace</h2><p>Role access is connected. Academic tools are planned, not implemented yet.</p><a href="#Notices">View notices ↗</a></article>}</>:<a href="#Login">Sign in to access the portal</a>:<PublicPage key={page} page={page} entries={entries}/>}</main><footer><strong>CSE / PORTAL</strong><p>Computer Science & Engineering</p><div className="footerlinks">{pages.map(p=><a key={p} href={'#'+p}>{p}</a>)}</div><small>Department portal · Development edition</small></footer></>}
-createRoot(document.getElementById('root')!).render(<App/>);
+import React, { Suspense, lazy, useEffect, useState } from 'react';
+import { createRoot } from 'react-dom/client';
+import {
+  BrowserRouter,
+  Link,
+  Route,
+  Routes,
+  useLocation,
+  useNavigate,
+} from 'react-router-dom';
+import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
+import './style.css';
+import { api } from './services/api';
+import { Entry, User } from './types';
+import { ThemeProvider } from './themes/ThemeContext';
+import { findSectionByPath, resolveLegacyHashToPath } from './routes/sections';
+import { PublicLayout } from './layouts/PublicLayout';
+import { SkeletonGrid } from './components/ui/UiPrimitives';
+
+const HomePage = lazy(() =>
+  import('./pages/public/HomePage').then((m) => ({ default: m.HomePage }))
+);
+const AboutPage = lazy(() =>
+  import('./pages/public/DepartmentPages').then((m) => ({ default: m.AboutPage }))
+);
+const HodDeskPage = lazy(() =>
+  import('./pages/public/DepartmentPages').then((m) => ({ default: m.HodDeskPage }))
+);
+const FacultyPage = lazy(() =>
+  import('./pages/public/DepartmentPages').then((m) => ({ default: m.FacultyPage }))
+);
+const ContactPage = lazy(() =>
+  import('./pages/public/DepartmentPages').then((m) => ({ default: m.ContactPage }))
+);
+const AcademicsPage = lazy(() =>
+  import('./pages/public/AcademicPages').then((m) => ({ default: m.AcademicsPage }))
+);
+const ResearchPage = lazy(() =>
+  import('./pages/public/AcademicPages').then((m) => ({ default: m.ResearchPage }))
+);
+const ProjectsPage = lazy(() =>
+  import('./pages/public/AcademicPages').then((m) => ({ default: m.ProjectsPage }))
+);
+const ProjectDetailPage = lazy(() =>
+  import('./pages/public/AcademicPages').then((m) => ({ default: m.ProjectDetailPage }))
+);
+const DownloadsPage = lazy(() =>
+  import('./pages/public/AcademicPages').then((m) => ({ default: m.DownloadsPage }))
+);
+const InfrastructurePage = lazy(() =>
+  import('./pages/public/CampusPages').then((m) => ({ default: m.InfrastructurePage }))
+);
+const AchievementsPage = lazy(() =>
+  import('./pages/public/CampusPages').then((m) => ({ default: m.AchievementsPage }))
+);
+const EventsPage = lazy(() =>
+  import('./pages/public/CampusPages').then((m) => ({ default: m.EventsPage }))
+);
+const GalleryPage = lazy(() =>
+  import('./pages/public/CampusPages').then((m) => ({ default: m.GalleryPage }))
+);
+const PlacementsPage = lazy(() =>
+  import('./pages/public/CampusPages').then((m) => ({ default: m.PlacementsPage }))
+);
+const NoticesPage = lazy(() =>
+  import('./pages/public/CampusPages').then((m) => ({ default: m.NoticesPage }))
+);
+const LoginPage = lazy(() =>
+  import('./pages/auth/LoginPage').then((m) => ({ default: m.LoginPage }))
+);
+const PortalDashboard = lazy(() =>
+  import('./pages/dashboard/PortalDashboard').then((m) => ({ default: m.PortalDashboard }))
+);
+
+const queryClient = new QueryClient({
+  defaultOptions: { queries: { staleTime: 25_000, retry: 1 } },
+});
+
+function RouteController({
+  user,
+  onUserChange,
+}: {
+  user: User | null;
+  onUserChange: (u: User | null) => void;
+}) {
+  const location = useLocation();
+  const navigate = useNavigate();
+
+  // Redirect legacy #Section hash links seamlessly to canonical clean routes
+  useEffect(() => {
+    if (location.hash) {
+      const resolved = resolveLegacyHashToPath(location.hash);
+      if (resolved) {
+        navigate(resolved, { replace: true });
+        return;
+      }
+    }
+    window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+  }, [location.pathname, location.hash, navigate]);
+
+  // Dynamic Document Title, Meta Description & Robots noindex on private dashboards
+  useEffect(() => {
+    const isPrivate =
+      location.pathname.startsWith('/portal') || location.pathname.startsWith('/login');
+    const sec = findSectionByPath(location.pathname);
+
+    if (location.pathname === '/') {
+      document.title = 'CSE Department Portal — Learn. Innovate. Lead.';
+    } else if (location.pathname === '/login') {
+      document.title = 'Sign In · CSE Portal';
+    } else if (location.pathname.startsWith('/portal')) {
+      document.title = 'Workspace Dashboard · CSE Portal';
+    } else if (sec) {
+      document.title = `${sec.name} · CSE Department Portal`;
+    } else {
+      document.title = 'Page Not Found · CSE Portal';
+    }
+
+    let robotsMeta = document.querySelector('meta[name="robots"]') as HTMLMetaElement | null;
+    if (!robotsMeta) {
+      robotsMeta = document.createElement('meta');
+      robotsMeta.name = 'robots';
+      document.head.appendChild(robotsMeta);
+    }
+    robotsMeta.content = isPrivate ? 'noindex, nofollow' : 'index, follow';
+  }, [location.pathname]);
+
+  const isAdminPortal = user?.role === 'admin' && location.pathname.startsWith('/portal');
+  const {
+    data: entries = [],
+    isLoading,
+    refetch,
+  } = useQuery<Entry[]>({
+    queryKey: ['portal-entries', isAdminPortal ? 'admin' : 'public'],
+    queryFn: () => api<Entry[]>(isAdminPortal ? 'admin/content' : 'content'),
+  });
+
+  const handleLogout = async () => {
+    await api('logout', 'POST');
+    onUserChange(null);
+    await refetch();
+  };
+
+  return (
+    <PublicLayout user={user} entries={entries}>
+      {isLoading && !entries.length ? (
+        <SkeletonGrid count={4} />
+      ) : (
+        <Suspense fallback={<SkeletonGrid count={4} />}>
+          <Routes>
+            <Route path="/" element={<HomePage entries={entries} />} />
+            <Route path="/about" element={<AboutPage entries={entries} />} />
+            <Route path="/hod-desk" element={<HodDeskPage entries={entries} />} />
+            <Route path="/faculty" element={<FacultyPage entries={entries} />} />
+            <Route path="/academics" element={<AcademicsPage entries={entries} />} />
+            <Route path="/infrastructure" element={<InfrastructurePage entries={entries} />} />
+            <Route path="/achievements" element={<AchievementsPage entries={entries} />} />
+            <Route path="/events" element={<EventsPage entries={entries} />} />
+            <Route path="/gallery" element={<GalleryPage entries={entries} />} />
+            <Route path="/placements" element={<PlacementsPage entries={entries} />} />
+            <Route path="/research" element={<ResearchPage entries={entries} />} />
+            <Route path="/projects" element={<ProjectsPage entries={entries} />} />
+            <Route path="/projects/:id" element={<ProjectDetailPage entries={entries} />} />
+            <Route path="/notices" element={<NoticesPage entries={entries} />} />
+            <Route path="/downloads" element={<DownloadsPage entries={entries} />} />
+            <Route path="/contact" element={<ContactPage entries={entries} />} />
+            <Route path="/login" element={<LoginPage onLogin={onUserChange} />} />
+            <Route
+              path="/portal/*"
+              element={
+                <PortalDashboard
+                  user={user}
+                  entries={entries}
+                  onUserUpdated={onUserChange}
+                  onLogout={handleLogout}
+                  onRefreshContent={() => refetch()}
+                />
+              }
+            />
+            <Route
+              path="*"
+              element={
+                <article className="studio-card mx-auto my-12 max-w-md border border-line bg-surface p-8 text-center shadow-sm">
+                  <span className="font-mono text-xs font-bold text-accent-text">ERR // 404</span>
+                  <h1 className="mt-2 mb-2 text-2xl font-bold text-ink">Page not found</h1>
+                  <p className="mb-5 text-sm text-muted">
+                    The requested department page could not be found.
+                  </p>
+                  <Link
+                    to="/"
+                    className="studio-btn inline-flex items-center bg-accent px-5 py-2.5 text-sm font-bold text-white"
+                  >
+                    Return home
+                  </Link>
+                </article>
+              }
+            />
+          </Routes>
+        </Suspense>
+      )}
+    </PublicLayout>
+  );
+}
+
+function App() {
+  const [user, setUser] = useState<User | null>(null);
+
+  useEffect(() => {
+    api<{ authenticated: boolean; user: User | null }>('auth/session')
+      .then((res) => {
+        if (res.authenticated && res.user) setUser(res.user);
+      })
+      .catch(() => {});
+  }, []);
+
+  return (
+    <QueryClientProvider client={queryClient}>
+      <ThemeProvider user={user}>
+        <BrowserRouter>
+          <RouteController user={user} onUserChange={setUser} />
+        </BrowserRouter>
+      </ThemeProvider>
+    </QueryClientProvider>
+  );
+}
+
+createRoot(document.getElementById('root')!).render(<App />);

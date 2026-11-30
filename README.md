@@ -32,21 +32,19 @@ CSE-PORTAL combines a responsive public department website with authenticated ac
 
 <div align="center">
 
-![React](https://img.shields.io/badge/React-18-087ea4?style=flat-square&logo=react&logoColor=white) ![TypeScript](https://img.shields.io/badge/TypeScript-5-3178c6?style=flat-square&logo=typescript&logoColor=white) ![Vite](https://img.shields.io/badge/Vite-6-646cff?style=flat-square&logo=vite&logoColor=white)
+![React](https://img.shields.io/badge/React-18-087ea4?style=flat-square&logo=react&logoColor=white) ![TypeScript](https://img.shields.io/badge/TypeScript-5-3178c6?style=flat-square&logo=typescript&logoColor=white) ![Vite](https://img.shields.io/badge/Vite-6-646cff?style=flat-square&logo=vite&logoColor=white) ![Tailwind CSS](https://img.shields.io/badge/Tailwind%20CSS-v4-06b6d4?style=flat-square&logo=tailwindcss&logoColor=white)
 
-![Python](https://img.shields.io/badge/Python-Backend-3776ab?style=flat-square&logo=python&logoColor=white) ![FastAPI](https://img.shields.io/badge/FastAPI-API-009688?style=flat-square&logo=fastapi&logoColor=white) ![MongoDB](https://img.shields.io/badge/MongoDB-Database-047857?style=flat-square&logo=mongodb&logoColor=white)
-
-![CSS](https://img.shields.io/badge/CSS-Design%20System-475569?style=flat-square&logo=css3&logoColor=white) ![PyMongo](https://img.shields.io/badge/PyMongo-Driver-475569?style=flat-square)
+![Python](https://img.shields.io/badge/Python-Backend-3776ab?style=flat-square&logo=python&logoColor=white) ![FastAPI](https://img.shields.io/badge/FastAPI-API-009688?style=flat-square&logo=fastapi&logoColor=white) ![MongoDB](https://img.shields.io/badge/MongoDB-Database-047857?style=flat-square&logo=mongodb&logoColor=white) ![PyMongo](https://img.shields.io/badge/PyMongo-Driver-475569?style=flat-square)
 
 </div>
 
 ## Features
 
-- **Public website:** Home, About, HOD Desk, Faculty, Academics, Infrastructure, Achievements, Events, Gallery, Placements, Research, Projects, Notices, Downloads and Contact.
-- **Content studio:** Create, edit, delete, draft and publish text content.
-- **Unified authentication:** Admin, HOD, Faculty and Student roles.
-- **Persistence:** MongoDB-backed content and sessions.
-- **Appearance:** Six presets with light, dark and system modes.
+- **Public website (15 distinct layouts):** Home editorial layout, About storytelling & timeline, HOD Desk executive letter, searchable Faculty directory (directory & table toggle), Academics with semester tabs & real curriculum table, photography-led Infrastructure showcase, interactive Achievements timeline, Events calendar & details, Masonry Gallery + accessible Lightbox, Placements directory, Research publications table, Projects showcase + `/projects/:id` detail pages, searchable Notices with priority/date filters, Downloads repository table, and Contact page with live Enquiry form.
+- **Role-based SaaS workspaces:** Dedicated dashboards for Admin, HOD, Faculty, and Student with structured Attendance calculation, conflict-checked Timetables, Assignments/Grading, Results draft-to-publish workflow, CMS Studio with Revisions & Media Uploads, Analytics charts, and Theme Studio.
+- **Advanced User Profile & Sessions:** Dedicated Profile & Account Settings (`/portal/profile`) for all four roles featuring validated avatar uploads, completion progress, notification/theme preferences synced to MongoDB, active session viewer & revocation, and password changes — while keeping institutional fields locked to Administrators.
+- **Secure Integrations & API Key Vault (`Settings → Integrations → API Keys`):** Supports read-only environment integrations and AES-256-GCM database-encrypted overrides (`API_KEYS_MASTER_KEY` kept strictly in env, never MongoDB), masked key readout, rotation, rollback, SSRF-safe connection testing, recent re-authentication gates, and audit history.
+- **Appearance:** Six built-in presets with light, dark, and system modes.
 
 ## Themes
 
@@ -65,25 +63,44 @@ CSE-PORTAL combines a responsive public department website with authenticated ac
 
 ```text
 CSE-PORTAL/
-├── frontend/       React + TypeScript
-│   └── src/        UI and theme styles
-├── backend/        FastAPI + PyMongo
-│   ├── main.py
-│   ├── setup_db.py
-│   └── requirements.txt
+├── frontend/             React + TypeScript + Tailwind CSS v4 + Vite
+│   ├── public/           Static previews, avatars & PDFs
+│   └── src/
+│       ├── components/   Reusable UI primitives & navigation
+│       ├── layouts/      Public layout wrapper
+│       ├── pages/        15 distinct public pages, auth & role dashboards
+│       ├── routes/       Clean route definitions & legacy hash redirects
+│       ├── services/     Typed fetch client & Zod validation helper
+│       ├── themes/       Six built-in themes + Theme Studio overrides
+│       └── utils/        Structured content & formatters
+├── backend/              FastAPI + PyMongo modular REST API
+│   ├── app/
+│   │   ├── api/v1/       Auth, CMS, Users, Academics, Events, Media, Comms, Themes
+│   │   ├── core/         Environment & upload configuration
+│   │   ├── database/     MongoDB client, collections & indexes
+│   │   ├── dependencies/ Session & role authorization guards
+│   │   ├── middleware/   Origin/CSRF guard & security headers
+│   │   ├── schemas/      Pydantic request validation models
+│   │   └── security/     Argon2, login rate limiter, safe uploads, audit logs
+│   ├── tests/            Pytest API integration tests
+│   ├── main.py           Compatibility entrypoint (mounts /api/v1 & /api)
+│   └── setup_db.py
 ├── README.md
 └── LICENSE
 ```
 
 ## Development Roadmap
 
-- [x] Initial frontend and backend source
-- [x] Theme presets and appearance controls
-- [x] Role-based authentication foundation
-- [x] Text content management foundation
-- [ ] Academic management modules
-- [ ] Advanced Theme Studio and media management
-- [ ] Automated tests and production security review
+- [x] Initial frontend and backend foundation
+- [x] Tailwind CSS v4 migration & route-based code splitting
+- [x] Distinct purpose-driven layouts across all 15 public routes
+- [x] Universal theme system (6 presets × 3 modes) & Theme Studio
+- [x] Modular FastAPI backend (`/api/v1/*`) & MongoDB indexes
+- [x] Advanced User Profiles, Photo Upload & Active Session Management
+- [x] Secure Integrations & Encrypted API Key Manager (AES-256-GCM)
+- [x] Structured academics (attendance, conflict-checked timetable, assignments, results)
+- [x] Automated Pytest security/API tests & Playwright 320px–2560px 6-theme checks
+- [ ] Authenticated Playwright UI E2E in CI & production HTTPS/MongoDB auth deployment
 
 ## Windows setup
 Install MongoDB Community Server and start its local service. MongoDB Compass is optional. Keep the development server bound to localhost. In PowerShell from the root:
@@ -93,23 +110,26 @@ cd backend
 py -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 Copy-Item .env.example .env
-notepad .env
+# Generate a 32+ character API_KEYS_MASTER_KEY into backend\.env:
+.\.venv\Scripts\python.exe -c "import secrets; print(secrets.token_urlsafe(32))"
 .\.venv\Scripts\python.exe setup_db.py
 .\.venv\Scripts\python.exe -m uvicorn main:app --host 127.0.0.1 --port 8000
 ```
-Set MONGODB_URI and MONGODB_DATABASE in .env if using non-default settings. Never commit credentials. In a second terminal from root:
+Set `MONGODB_URI`, `MONGODB_DATABASE`, and `API_KEYS_MASTER_KEY` in `backend/.env` (never commit `.env`). In a second terminal from root:
 ```powershell
 cd frontend
 npm install
 npm run dev
 ```
-Open http://127.0.0.1:5173 (use this exact origin). API docs http://127.0.0.1:8000/docs. Database check http://127.0.0.1:8000/api/health.
+Open http://127.0.0.1:5173 (use this exact origin). API docs http://127.0.0.1:8000/docs. Database check http://127.0.0.1:8000/api/v1/health.
 
 ## Verification
-Sign in as admin; create draft content, verify it is not public, publish it, verify it appears in its section, restart backend and verify persistence. Sign in as other roles and verify admin API returns 403. Run npm run build. Test all themes at mobile and desktop widths.
+- Backend & security tests: `.\backend\.venv\Scripts\python.exe -m pytest backend\tests\test_api.py -v`
+- Browser responsive & theme tests (requires running dev servers): `.\backend\.venv\Scripts\python.exe -m pytest backend\tests\test_e2e_browser.py -v`
+- Production build: `npm --prefix frontend run build`
 
-## Limitations
-Local development only. No live database or browser verification performed. Academic dashboards are placeholders, CMS supports text only, theme preferences are local only. No data migration from PostgreSQL, rate limiting, password reset, audit logs, media uploads, production deployment, or automated tests yet. Do not use real student records or expose this starter publicly before security review. Plain CSS and fetch used to keep dependencies small instead of the previously proposed UI libraries. Database setup creates indexes and initial users; introduce explicit document migrations before schema evolution.
+## Limitations & Security Scope
+Configured for local HTTP development (`COOKIE_SECURE=false`). Production deployment must configure TLS/HTTPS, `COOKIE_SECURE=true`, authenticated MongoDB access, external secrets management for `API_KEYS_MASTER_KEY`, and backup retention automation before handling real student records.
 
 
 ---

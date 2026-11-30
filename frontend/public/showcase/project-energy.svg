@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 460">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#0f172a"/><stop offset="100%" stop-color="#0284c7"/></linearGradient>
+    <radialGradient id="glow" cx="80%" cy="20%" r="65%"><stop offset="0%" stop-color="#ffffff" stop-opacity="0.18"/><stop offset="100%" stop-color="#ffffff" stop-opacity="0"/></radialGradient>
+  </defs>
+  <rect width="800" height="460" fill="url(#bg)"/>
+  <rect width="800" height="460" fill="url(#glow)"/>
+  <g stroke="#ffffff" stroke-opacity="0.1" stroke-width="1">
+    <line x1="0" y1="115" x2="800" y2="115"/>
+    <line x1="0" y1="230" x2="800" y2="230"/>
+    <line x1="0" y1="345" x2="800" y2="345"/>
+    <line x1="200" y1="0" x2="200" y2="460"/>
+    <line x1="400" y1="0" x2="400" y2="460"/>
+    <line x1="600" y1="0" x2="600" y2="460"/>
+  </g>
+  <circle cx="710" cy="90" r="46" fill="none" stroke="#ffffff" stroke-opacity="0.22" stroke-width="2"/>
+  <circle cx="710" cy="90" r="20" fill="#ffffff" fill-opacity="0.15"/>
+  <rect x="48" y="275" width="260" height="28" rx="14" fill="#ffffff" fill-opacity="0.16"/>
+  <text x="64" y="294" fill="#e2e8f0" font-family="monospace" font-size="13" font-weight="bold">PROJECT // IOT + FASTAPI</text>
+  <text x="48" y="356" fill="#ffffff" font-family="sans-serif" font-size="32" font-weight="bold">Smart Campus Energy Analytics</text>
+  <text x="48" y="398" fill="#cbd5e1" font-family="sans-serif" font-size="17">Live Sensor Telemetry · Occupancy Tracking · React Dashboard</text>
+</svg>
