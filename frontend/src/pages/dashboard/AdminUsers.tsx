@@ -1,7 +1,11 @@
 import React, { useEffect, useState } from 'react';
+import { ChevronLeft, ChevronRight, MoreHorizontal } from 'lucide-react';
 import { api } from '../../services/api';
-import { User } from '../../types';
-import { Badge, ModalDialog, StatusAlert } from '../../components/ui/UiPrimitives';
+import { User, UserDirectoryResponse } from '../../types';
+import { Badge, SearchFilterBar, StatusAlert } from '../../components/ui/UiPrimitives';
+import { UserActionMenu, UserMenuActionId } from '../../components/ui/UserActionMenu';
+import { getInitials } from '../../utils/contentParsers';
+import { ActiveModalState, UserDirectoryModals } from './UserDirectoryModals';
 
 interface AdminUsersProps {
   currentUser: User;
@@ -16,7 +20,7 @@ const ROLES: Array<'student' | 'faculty' | 'hod' | 'admin'> = [
 ];
 
 export function AdminUsers({ currentUser, onError }: AdminUsersProps) {
-  const [users, setUsers] = useState<User[]>([]);
+  // Create Account state (preserved untouched)
   const [username, setUsername] = useState('');
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
@@ -27,31 +31,61 @@ export function AdminUsers({ currentUser, onError }: AdminUsersProps) {
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState('');
 
-  const [resetTarget, setResetTarget] = useState<string | null>(null);
-  const [newPassword, setNewPassword] = useState('');
-  const [editTarget, setEditTarget] = useState<User | null>(null);
-  const [instRole, setInstRole] = useState<'student' | 'faculty' | 'hod' | 'admin'>('student');
-  const [instName, setInstName] = useState('');
-  const [instEmail, setInstEmail] = useState('');
-  const [instEnroll, setInstEnroll] = useState('');
-  const [instRoll, setInstRoll] = useState('');
-  const [instEmpId, setInstEmpId] = useState('');
-  const [instDesig, setInstDesig] = useState('');
-  const [instSem, setInstSem] = useState('');
-  const [instDiv, setInstDiv] = useState('');
+  // Server-backed User Directory state
+  const [searchInput, setSearchInput] = useState('');
+  const [debouncedQuery, setDebouncedQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'inactive'>('all');
+  const [page, setPage] = useState(1);
+  const [limit, setLimit] = useState(10);
+  const [loadingDir, setLoadingDir] = useState(false);
+  const [directory, setDirectory] = useState<UserDirectoryResponse>({
+    items: [],
+    total: 0,
+    page: 1,
+    limit: 10,
+    pages: 1,
+    role_counts: { all: 0, student: 0, faculty: 0, hod: 0, admin: 0 },
+  });
 
-  async function refresh() {
+  // Contextual Menu & Active Modal state
+  const [menuState, setMenuState] = useState<{
+    user: User;
+    anchorEl: HTMLElement;
+  } | null>(null);
+  const [activeModal, setActiveModal] = useState<ActiveModalState>(null);
+
+  useEffect(() => {
+    if (searchInput === debouncedQuery) return;
+    const timer = window.setTimeout(() => {
+      setDebouncedQuery(searchInput);
+      setPage(1);
+    }, 220);
+    return () => window.clearTimeout(timer);
+  }, [searchInput, debouncedQuery]);
+
+  async function refresh(targetPage = page) {
+    setLoadingDir(true);
     try {
-      const list = await api<User[]>('admin/users');
-      setUsers(list);
+      const params = new URLSearchParams({
+        q: debouncedQuery,
+        role: filterRole,
+        status: statusFilter,
+        page: String(targetPage),
+        limit: String(limit),
+      });
+      const res = await api<UserDirectoryResponse>(`admin/users/directory?${params.toString()}`);
+      setDirectory(res);
+      if (res.page !== page) setPage(res.page);
     } catch (err) {
       onError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setLoadingDir(false);
     }
   }
 
   useEffect(() => {
-    refresh();
-  }, []);
+    refresh(page);
+  }, [debouncedQuery, filterRole, statusFilter, page, limit]);
 
   async function handleCreate(e: React.FormEvent) {
     e.preventDefault();
@@ -72,7 +106,8 @@ export function AdminUsers({ currentUser, onError }: AdminUsersProps) {
       setFullName('');
       setEmail('');
       setPassword('');
-      await refresh();
+      await refresh(1);
+      setPage(1);
     } catch (err) {
       onError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -80,59 +115,20 @@ export function AdminUsers({ currentUser, onError }: AdminUsersProps) {
     }
   }
 
-  async function handleToggleActive(target: User) {
-    onError('');
-    setStatus('');
-    const nextActive = target.active === false;
-    try {
-      await api(`admin/users/${encodeURIComponent(target.username)}/status`, 'PATCH', {
-        active: nextActive,
-      });
-      setStatus(
-        `${nextActive ? 'Activated' : 'Deactivated'} user "${target.username}".`
-      );
-      await refresh();
-    } catch (err) {
-      onError(err instanceof Error ? err.message : String(err));
+  const handleMenuAction = (action: UserMenuActionId, user: User) => {
+    if (action === 'toggle_status') {
+      setActiveModal({ type: 'confirm_toggle', user });
+    } else if (action === 'delete_account') {
+      setActiveModal({ type: 'confirm_delete', user });
+    } else {
+      setActiveModal({ type: action, user });
     }
-  }
+  };
 
-  async function handleResetPassword(e: React.FormEvent, targetUsername: string) {
-    e.preventDefault();
-    setBusy(true);
-    setStatus('');
-    onError('');
-    try {
-      await api(`admin/users/${encodeURIComponent(targetUsername)}/password`, 'PUT', {
-        password: newPassword,
-      });
-      setStatus(`Password updated for "${targetUsername}".`);
-      setResetTarget(null);
-      setNewPassword('');
-    } catch (err) {
-      onError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function handleDelete(targetUsername: string) {
-    if (!confirm(`Delete user "${targetUsername}"? Their active sessions will be revoked.`)) {
-      return;
-    }
-    setStatus('');
-    onError('');
-    try {
-      await api(`admin/users/${encodeURIComponent(targetUsername)}`, 'DELETE');
-      setStatus(`Deleted user "${targetUsername}".`);
-      await refresh();
-    } catch (err) {
-      onError(err instanceof Error ? err.message : String(err));
-    }
-  }
-
-  const visibleUsers =
-    filterRole === 'all' ? users : users.filter((u) => u.role === filterRole);
+  const roleCounts = directory.role_counts;
+  const visibleUsers = directory.items;
+  const startIdx = directory.total === 0 ? 0 : (directory.page - 1) * directory.limit + 1;
+  const endIdx = Math.min(directory.page * directory.limit, directory.total);
 
   return (
     <section className="flex flex-col gap-6">
@@ -146,10 +142,10 @@ export function AdminUsers({ currentUser, onError }: AdminUsersProps) {
           </h2>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Badge>{users.length} total users</Badge>
+          <Badge>{roleCounts.all} total users</Badge>
           {ROLES.map((r) => (
             <Badge key={r}>
-              {users.filter((u) => u.role === r).length} {r}
+              {roleCounts[r]} {r}
             </Badge>
           ))}
         </div>
@@ -157,6 +153,7 @@ export function AdminUsers({ currentUser, onError }: AdminUsersProps) {
 
       <StatusAlert kind="success" message={status} onClose={() => setStatus('')} />
 
+      {/* Preserved Create Account Form */}
       <form
         onSubmit={handleCreate}
         className="studio-card flex max-w-4xl flex-col gap-4 border border-line bg-surface p-6 shadow-sm"
@@ -251,23 +248,30 @@ export function AdminUsers({ currentUser, onError }: AdminUsersProps) {
         </div>
       </form>
 
+      {/* Preserved Role Filter Tabs */}
       <div className="flex flex-wrap gap-2.5" role="tablist" aria-label="Filter users by role">
         <button
           type="button"
-          onClick={() => setFilterRole('all')}
+          onClick={() => {
+            setFilterRole('all');
+            setPage(1);
+          }}
           className={`inline-flex items-center gap-2 rounded-xl border px-4 py-2 text-xs font-bold transition ${
             filterRole === 'all'
               ? 'border-accent bg-accent text-white'
               : 'border-line bg-surface text-ink hover:border-accent-text'
           }`}
         >
-          All <span className="rounded-full bg-current/15 px-2 py-0.5">{users.length}</span>
+          All <span className="rounded-full bg-current/15 px-2 py-0.5">{roleCounts.all}</span>
         </button>
         {ROLES.map((r) => (
           <button
             type="button"
             key={r}
-            onClick={() => setFilterRole(r)}
+            onClick={() => {
+              setFilterRole(r);
+              setPage(1);
+            }}
             className={`inline-flex items-center gap-2 rounded-xl border px-4 py-2 text-xs font-bold transition ${
               filterRole === r
                 ? 'border-accent bg-accent text-white'
@@ -276,216 +280,225 @@ export function AdminUsers({ currentUser, onError }: AdminUsersProps) {
           >
             {r.toUpperCase()}{' '}
             <span className="rounded-full bg-current/15 px-2 py-0.5">
-              {users.filter((u) => u.role === r).length}
+              {roleCounts[r]}
             </span>
           </button>
         ))}
       </div>
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {visibleUsers.map((u) => {
-          const isSelf = u.username === currentUser.username;
-          const isResetting = resetTarget === u.username;
-          const isActive = u.active !== false;
+      {/* REDESIGNED USER DIRECTORY: Server Search, Compact Strips & Pagination */}
+      <div id="user-directory" className="flex flex-col gap-3">
+        {/* Directory Search, Status & Page-Size Bar */}
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:items-center">
+          <SearchFilterBar
+            value={searchInput}
+            onChange={setSearchInput}
+            label="Search users directory"
+            placeholder="Search by full name, @username, email, or enrollment/employee ID..."
+          />
+          <select
+            aria-label="Filter by account status"
+            value={statusFilter}
+            onChange={(e) => {
+              setStatusFilter(e.target.value as 'all' | 'active' | 'inactive');
+              setPage(1);
+            }}
+            className="text-xs font-semibold"
+          >
+            <option value="all">All statuses</option>
+            <option value="active">Active only</option>
+            <option value="inactive">Inactive only</option>
+          </select>
+          <select
+            aria-label="Users per page"
+            value={limit}
+            onChange={(e) => {
+              setLimit(Number(e.target.value));
+              setPage(1);
+            }}
+            className="text-xs font-semibold"
+          >
+            <option value={10}>10 / page</option>
+            <option value={20}>20 / page</option>
+            <option value={50}>50 / page</option>
+          </select>
+        </div>
 
-          return (
-            <article
-              key={u.username}
-              className="studio-card flex flex-col border border-line bg-surface p-5 shadow-xs"
-            >
-              <div className="mb-2 flex items-center justify-between gap-2">
-                <div className="flex items-center gap-1.5">
-                  <Badge variant={u.role === 'admin' ? 'solid' : 'soft'}>
-                    {u.role.toUpperCase()}
-                  </Badge>
-                  {!isActive && <Badge variant="danger">Inactive</Badge>}
-                </div>
-                {isSelf && (
-                  <small className="font-mono text-[11px] font-semibold text-muted">
-                    Current session
-                  </small>
-                )}
-              </div>
-              <h3 className="text-lg font-bold text-ink">{u.username}</h3>
-              {(u.full_name || u.semester) && (
-                <p className="text-xs text-muted">
-                  {u.full_name} {u.semester ? `· ${u.semester}` : ''}
-                </p>
-              )}
+        {/* Column Header Strip */}
+        <div className="hidden items-center gap-3 px-4 pt-1 font-mono text-[11px] font-semibold uppercase tracking-wider text-muted sm:grid sm:grid-cols-[minmax(0,1fr)_96px_96px_36px]">
+          <span>User</span>
+          <span>Role</span>
+          <span>Status</span>
+          <span className="text-right">Act</span>
+        </div>
 
-              {isResetting ? (
-                <form
-                  className="mt-3.5 flex flex-col gap-3"
-                  onSubmit={(e) => handleResetPassword(e, u.username)}
+        {/* Single-Line Compact User Strips */}
+        {loadingDir && !visibleUsers.length ? (
+          <div className="flex flex-col gap-1.5" aria-busy="true">
+            {Array.from({ length: 4 }).map((_, idx) => (
+              <div
+                key={idx}
+                className="h-14 animate-pulse rounded-lg border border-line bg-surface px-4"
+              />
+            ))}
+          </div>
+        ) : visibleUsers.length ? (
+          <div className="flex flex-col gap-1.5" role="list" aria-label="User directory">
+            {visibleUsers.map((u) => {
+              const isSelf = u.username === currentUser.username;
+              const isActive = u.active !== false;
+              const isMenuOpen = menuState?.user.username === u.username;
+              const secondaryMeta = [
+                `@${u.username}`,
+                u.email || u.enrollment_number || u.employee_id || u.semester || '',
+              ]
+                .filter(Boolean)
+                .join(' · ');
+
+              return (
+                <div
+                  key={u.username}
+                  role="listitem"
+                  className="flex min-h-14 items-center justify-between gap-3 rounded-lg border border-line bg-surface px-4 py-2 transition-colors duration-150 hover:border-accent/40 hover:bg-bg/60 sm:grid sm:grid-cols-[minmax(0,1fr)_96px_96px_36px]"
                 >
-                  <input
-                    required
-                    type="password"
-                    minLength={12}
-                    maxLength={256}
-                    placeholder="New password (12+ chars)"
-                    value={newPassword}
-                    onChange={(e) => setNewPassword(e.target.value)}
-                    className="w-full"
-                  />
-                  <div className="flex items-center gap-2 border-t border-line pt-3">
-                    <button
-                      disabled={busy}
-                      className="studio-btn bg-accent px-4 py-2 text-xs font-bold text-white"
+                  {/* Avatar (36px) + Name (14px medium) & Secondary Info (12px) */}
+                  <div className="flex min-w-0 items-center gap-3">
+                    <div className="h-9 w-9 shrink-0 overflow-hidden rounded-full border border-line bg-bg">
+                      {u.profile_photo_url ? (
+                        <img
+                          src={u.profile_photo_url}
+                          alt={u.full_name || u.username}
+                          className="h-full w-full object-cover"
+                          loading="lazy"
+                        />
+                      ) : (
+                        <div className="grid h-full w-full place-items-center bg-accent/12 font-mono text-xs font-semibold text-accent-text">
+                          {getInitials(u.full_name || u.username)}
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2">
+                        <span className="truncate text-sm font-medium text-ink">
+                          {u.full_name || u.username}
+                        </span>
+                        {isSelf && (
+                          <span className="shrink-0 rounded border border-line bg-bg px-1.5 py-0.5 font-mono text-[10px] font-medium text-muted">
+                            You
+                          </span>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-1.5 truncate text-xs text-muted">
+                        <span className="truncate">{secondaryMeta}</span>
+                        <span className="shrink-0 font-mono uppercase sm:hidden">
+                          · {u.role}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Aligned Role Column (Desktop/Tablet) */}
+                  <div className="hidden items-center sm:flex">
+                    <span className="rounded-md border border-line bg-bg px-2 py-0.5 font-mono text-[11px] font-semibold uppercase text-ink">
+                      {u.role}
+                    </span>
+                  </div>
+
+                  {/* Aligned Status Column */}
+                  <div className="flex shrink-0 items-center gap-1.5 text-xs">
+                    <span
+                      aria-hidden="true"
+                      className={`h-2 w-2 shrink-0 rounded-full ${
+                        isActive ? 'bg-emerald-500' : 'bg-red-500'
+                      }`}
+                    />
+                    <span
+                      className={
+                        isActive
+                          ? 'font-medium text-ink'
+                          : 'font-medium text-red-600 dark:text-red-400'
+                      }
                     >
-                      Save
-                    </button>
+                      {isActive ? 'Active' : 'Inactive'}
+                    </span>
+                  </div>
+
+                  {/* Three-Dot Action Trigger */}
+                  <div className="flex shrink-0 justify-end">
                     <button
                       type="button"
-                      onClick={() => {
-                        setResetTarget(null);
-                        setNewPassword('');
+                      aria-label={`Actions for ${u.username}`}
+                      aria-haspopup="menu"
+                      aria-expanded={isMenuOpen}
+                      onClick={(e) => {
+                        const anchor = e.currentTarget;
+                        setMenuState((prev) =>
+                          prev?.user.username === u.username ? null : { user: u, anchorEl: anchor }
+                        );
                       }}
-                      className="studio-btn border border-line bg-surface px-4 py-2 text-xs font-semibold text-ink"
+                      className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-muted transition-colors hover:bg-bg hover:text-ink"
                     >
-                      Cancel
+                      <MoreHorizontal className="h-4 w-4" />
                     </button>
                   </div>
-                </form>
-              ) : (
-                <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-line pt-3.5">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setEditTarget(u);
-                      setInstRole(u.role as any);
-                      setInstName(u.full_name || '');
-                      setInstEmail(u.email || '');
-                      setInstEnroll(u.enrollment_number || '');
-                      setInstRoll(u.roll_number || '');
-                      setInstEmpId(u.employee_id || '');
-                      setInstDesig(u.designation || '');
-                      setInstSem(u.semester || '');
-                      setInstDiv(u.division || '');
-                    }}
-                    className="studio-btn border border-line bg-surface px-3 py-1.5 text-xs font-semibold text-ink transition hover:border-accent-text hover:text-accent-text"
-                  >
-                    Institutional Info
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setResetTarget(u.username);
-                      setNewPassword('');
-                    }}
-                    className="studio-btn border border-line bg-surface px-3 py-1.5 text-xs font-semibold text-ink transition hover:border-accent-text hover:text-accent-text"
-                  >
-                    Reset password
-                  </button>
-                  {!isSelf && (
-                    <>
-                      <button
-                        type="button"
-                        onClick={() => handleToggleActive(u)}
-                        className="studio-btn border border-line bg-bg px-3 py-1.5 text-xs font-semibold text-ink hover:border-accent-text"
-                      >
-                        {isActive ? 'Deactivate' : 'Activate'}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleDelete(u.username)}
-                        className="studio-btn ml-auto border border-red-500/35 px-3 py-1.5 text-xs font-bold text-red-600 transition hover:bg-red-500/10"
-                      >
-                        Delete
-                      </button>
-                    </>
-                  )}
                 </div>
-              )}
-            </article>
-          );
-        })}
-      </div>
-      <ModalDialog
-        open={Boolean(editTarget)}
-        title={editTarget ? `Institutional Record · @${editTarget.username}` : 'Institutional Record'}
-        onClose={() => setEditTarget(null)}
-        maxWidth="max-w-xl"
-      >
-        {editTarget && (
-          <form
-            onSubmit={async (e) => {
-              e.preventDefault();
-              setBusy(true);
-              onError('');
-              try {
-                await api(`admin/users/${encodeURIComponent(editTarget.username)}`, 'PUT', {
-                  role: instRole,
-                  full_name: instName,
-                  email: instEmail,
-                  enrollment_number: instEnroll,
-                  roll_number: instRoll,
-                  employee_id: instEmpId,
-                  designation: instDesig,
-                  semester: instSem,
-                  division: instDiv,
-                });
-                setStatus(`Updated institutional record for "@${editTarget.username}".`);
-                setEditTarget(null);
-                await refresh();
-              } catch (err) {
-                onError(err instanceof Error ? err.message : 'Failed to update record');
-              } finally {
-                setBusy(false);
-              }
-            }}
-            className="grid grid-cols-1 gap-3 sm:grid-cols-2"
-          >
-            <label className="flex flex-col gap-1 text-xs font-semibold text-ink">
-              Role
-              <select value={instRole} onChange={(e) => setInstRole(e.target.value as any)} disabled={editTarget.username === currentUser.username}>
-                {ROLES.map((r) => (
-                  <option key={r} value={r}>{r.toUpperCase()}</option>
-                ))}
-              </select>
-            </label>
-            <label className="flex flex-col gap-1 text-xs font-semibold text-ink">
-              Official Full Name
-              <input value={instName} onChange={(e) => setInstName(e.target.value)} />
-            </label>
-            <label className="flex flex-col gap-1 text-xs font-semibold text-ink">
-              Official Email
-              <input type="email" value={instEmail} onChange={(e) => setInstEmail(e.target.value)} />
-            </label>
-            <label className="flex flex-col gap-1 text-xs font-semibold text-ink">
-              Employee ID
-              <input value={instEmpId} onChange={(e) => setInstEmpId(e.target.value)} />
-            </label>
-            <label className="flex flex-col gap-1 text-xs font-semibold text-ink">
-              Designation
-              <input value={instDesig} onChange={(e) => setInstDesig(e.target.value)} />
-            </label>
-            <label className="flex flex-col gap-1 text-xs font-semibold text-ink">
-              Enrollment Number
-              <input value={instEnroll} onChange={(e) => setInstEnroll(e.target.value)} />
-            </label>
-            <label className="flex flex-col gap-1 text-xs font-semibold text-ink">
-              Roll Number
-              <input value={instRoll} onChange={(e) => setInstRoll(e.target.value)} />
-            </label>
-            <label className="flex flex-col gap-1 text-xs font-semibold text-ink">
-              Semester / Division
-              <div className="flex gap-2">
-                <input placeholder="Sem" value={instSem} onChange={(e) => setInstSem(e.target.value)} className="w-2/3" />
-                <input placeholder="Div" value={instDiv} onChange={(e) => setInstDiv(e.target.value)} className="w-1/3" />
-              </div>
-            </label>
-            <div className="mt-2 flex gap-2 sm:col-span-2">
-              <button disabled={busy} className="studio-btn bg-accent px-4 py-2 text-xs font-bold text-white">
-                {busy ? 'Saving...' : 'Save Institutional Changes'}
-              </button>
-              <button type="button" onClick={() => setEditTarget(null)} className="studio-btn border border-line px-4 py-2 text-xs font-semibold text-ink">
-                Cancel
-              </button>
-            </div>
-          </form>
+              );
+            })}
+          </div>
+        ) : (
+          <div className="rounded-lg border border-dashed border-line bg-surface px-4 py-8 text-center text-xs text-muted">
+            No user accounts match the current search or filter criteria.
+          </div>
         )}
-      </ModalDialog>
+
+        {/* Pagination Bar */}
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-3 text-xs text-muted">
+          <span className="font-mono">
+            Showing {startIdx}–{endIdx} of {directory.total} · Page {directory.page} / {directory.pages}
+          </span>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              disabled={directory.page <= 1 || loadingDir}
+              onClick={() => setPage((p) => Math.max(1, p - 1))}
+              className="inline-flex h-8 items-center gap-1 rounded-lg border border-line bg-surface px-2.5 text-xs font-semibold text-ink transition hover:border-accent-text disabled:opacity-45"
+            >
+              <ChevronLeft className="h-3.5 w-3.5" /> Prev
+            </button>
+            <button
+              type="button"
+              disabled={directory.page >= directory.pages || loadingDir}
+              onClick={() => setPage((p) => Math.min(directory.pages, p + 1))}
+              className="inline-flex h-8 items-center gap-1 rounded-lg border border-line bg-surface px-2.5 text-xs font-semibold text-ink transition hover:border-accent-text disabled:opacity-45"
+            >
+              Next <ChevronRight className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Portal-Rendered Contextual Action Menu (Desktop Popover / Mobile Bottom Sheet) */}
+      <UserActionMenu
+        open={Boolean(menuState)}
+        user={menuState?.user ?? null}
+        isSelf={menuState?.user.username === currentUser.username}
+        anchorEl={menuState?.anchorEl ?? null}
+        onClose={() => setMenuState(null)}
+        onAction={handleMenuAction}
+      />
+
+      {/* Action Modals (Profile, Institutional Info, Password Reset, Sessions, Activity, Confirmations) */}
+      <UserDirectoryModals
+        modal={activeModal}
+        currentUser={currentUser}
+        onClose={() => setActiveModal(null)}
+        onSuccess={async (msg) => {
+          setStatus(msg);
+          await refresh(directory.page);
+        }}
+        onError={onError}
+      />
     </section>
   );
 }

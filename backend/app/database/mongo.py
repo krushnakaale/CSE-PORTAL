@@ -29,6 +29,10 @@ def init_db() -> None:
     # Auth & preferences
     db.users.create_index('username', unique=True)
     db.users.create_index('role')
+    db.users.create_index([('role', 1), ('active', 1), ('username', 1)])
+    db.users.create_index('full_name')
+    db.users.create_index('enrollment_number')
+    db.users.create_index('employee_id')
     db.sessions.create_index('expires', expireAfterSeconds=0)
     db.sessions.create_index('user_id')
     db.sessions.create_index('session_id', unique=True, sparse=True)

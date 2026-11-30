@@ -1,6 +1,8 @@
+import math
+import re
 import uuid
 from datetime import datetime, timezone
-from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, UploadFile
 from app.core.config import PUBLIC_STORAGE_DIR
 from app.database.mongo import db
 from app.dependencies.auth import (
@@ -33,6 +35,149 @@ ALLOWED_AVATAR_EXTS = {'.png', '.jpg', '.jpeg', '.webp'}
 @router.get('/admin/users')
 def admin_list_users(u=Depends(require_admin)):
     return [serialize_user(row) for row in db.users.find().sort('username', 1)]
+
+
+@router.get('/admin/users/directory')
+def admin_users_directory(
+    q: str = Query(default='', max_length=120),
+    role: str = Query(default='all', max_length=20),
+    status: str = Query(default='all', max_length=20),
+    page: int = Query(default=1, ge=1),
+    limit: int = Query(default=10, ge=1, le=100),
+    u=Depends(require_admin),
+):
+    """Server-side search, filtering, role counts, and pagination for Admin User Directory."""
+    base_query: dict = {}
+    search = q.strip()
+    if search:
+        safe_pattern = re.escape(search)
+        regex = {'$regex': safe_pattern, '$options': 'i'}
+        base_query['$or'] = [
+            {'username': regex},
+            {'full_name': regex},
+            {'email': regex},
+            {'enrollment_number': regex},
+            {'employee_id': regex},
+        ]
+
+    if status == 'active':
+        base_query['active'] = {'$ne': False}
+    elif status == 'inactive':
+        base_query['active'] = False
+
+    # Aggregate role counts matching current search/status filters
+    role_counts = {'all': 0, 'student': 0, 'faculty': 0, 'hod': 0, 'admin': 0}
+    count_rows = db.users.aggregate(
+        [
+            {'$match': base_query},
+            {'$group': {'_id': '$role', 'count': {'$sum': 1}}},
+        ]
+    )
+    for row in count_rows:
+        r_name = row['_id']
+        c_val = int(row['count'])
+        role_counts['all'] += c_val
+        if r_name in role_counts:
+            role_counts[r_name] = c_val
+
+    filtered_query = dict(base_query)
+    if role != 'all':
+        filtered_query['role'] = role
+
+    total = db.users.count_documents(filtered_query)
+    pages = max(1, math.ceil(total / limit))
+    safe_page = min(page, pages)
+    skip = (safe_page - 1) * limit
+
+    cursor = (
+        db.users.find(filtered_query)
+        .sort('username', 1)
+        .skip(skip)
+        .limit(limit)
+    )
+    items = [serialize_user(row) for row in cursor]
+    return {
+        'items': items,
+        'total': total,
+        'page': safe_page,
+        'limit': limit,
+        'pages': pages,
+        'role_counts': role_counts,
+    }
+
+
+@router.get('/admin/users/{username}/sessions')
+def admin_list_user_sessions(username: str, request: Request, u=Depends(require_admin)):
+    target = db.users.find_one({'username': username})
+    if not target:
+        raise HTTPException(status_code=404, detail='User not found')
+    current_sess = getattr(request.state, 'session_doc', None)
+    now = datetime.now(timezone.utc)
+    rows = db.sessions.find({'user_id': target['_id'], 'expires': {'$gt': now}}).sort('created_at', -1)
+    result = []
+    for idx, s in enumerate(rows):
+        sid = s.get('session_id') or f'legacy-{idx}'
+        result.append(
+            {
+                'session_id': sid,
+                'user_agent': s.get('user_agent', 'Browser Session'),
+                'ip_address': s.get('ip_address', '127.0.0.1'),
+                'created_at': s['created_at'].isoformat() if isinstance(s.get('created_at'), datetime) else None,
+                'expires': s['expires'].isoformat() if isinstance(s.get('expires'), datetime) else None,
+                'is_current': bool(current_sess and s['_id'] == current_sess['_id']),
+            }
+        )
+    return result
+
+
+@router.delete('/admin/users/{username}/sessions/{session_id}')
+def admin_revoke_user_session(
+    username: str,
+    session_id: str,
+    request: Request,
+    u=Depends(require_admin),
+):
+    target_user = db.users.find_one({'username': username})
+    if not target_user:
+        raise HTTPException(status_code=404, detail='User not found')
+    sess = db.sessions.find_one({'session_id': session_id, 'user_id': target_user['_id']})
+    if not sess:
+        raise HTTPException(status_code=404, detail='Session not found')
+    current_sess = getattr(request.state, 'session_doc', None)
+    if current_sess and sess['_id'] == current_sess['_id']:
+        raise HTTPException(status_code=400, detail='Cannot revoke your own active administrator session')
+    db.sessions.delete_one({'_id': sess['_id']})
+    record_audit_log(db, u['username'], u['role'], 'user.session_revoke', username, f'session={session_id}')
+    return {'ok': True}
+
+
+@router.post('/admin/users/{username}/sessions/revoke-all')
+def admin_revoke_all_user_sessions(username: str, request: Request, u=Depends(require_admin)):
+    target_user = db.users.find_one({'username': username})
+    if not target_user:
+        raise HTTPException(status_code=404, detail='User not found')
+    query: dict = {'user_id': target_user['_id']}
+    current_sess = getattr(request.state, 'session_doc', None)
+    if current_sess and target_user['_id'] == u['_id']:
+        query['_id'] = {'$ne': current_sess['_id']}
+    res = db.sessions.delete_many(query)
+    record_audit_log(db, u['username'], u['role'], 'user.sessions_revoke_all', username, f'revoked={res.deleted_count}')
+    return {'ok': True, 'revoked': res.deleted_count}
+
+
+@router.get('/admin/users/{username}/activity')
+def admin_user_activity(username: str, u=Depends(require_admin)):
+    if not db.users.find_one({'username': username}):
+        raise HTTPException(status_code=404, detail='User not found')
+    rows = list(
+        db.audit_logs.find({'$or': [{'actor': username}, {'target': username}]}, {'_id': 0})
+        .sort('created_at', -1)
+        .limit(40)
+    )
+    for r in rows:
+        if isinstance(r.get('created_at'), datetime):
+            r['created_at'] = r['created_at'].isoformat()
+    return rows
 
 
 @router.post('/admin/users')

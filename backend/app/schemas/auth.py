@@ -84,6 +84,10 @@ class AdminUserUpdate(BaseModel):
     role: Optional[Literal['admin', 'hod', 'faculty', 'student']] = None
     full_name: Optional[str] = Field(default=None, max_length=120)
     email: Optional[str] = Field(default=None, max_length=150)
+    alternate_email: Optional[str] = Field(default=None, max_length=150)
+    phone: Optional[str] = Field(default=None, max_length=40)
+    bio: Optional[str] = Field(default=None, max_length=1000)
+    office_location: Optional[str] = Field(default=None, max_length=120)
     semester: Optional[str] = Field(default=None, max_length=40)
     designation: Optional[str] = Field(default=None, max_length=100)
     enrollment_number: Optional[str] = Field(default=None, max_length=50)

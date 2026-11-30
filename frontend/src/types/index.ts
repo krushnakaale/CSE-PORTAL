@@ -56,6 +56,21 @@ export type ActiveSessionItem = {
   is_current: boolean;
 };
 
+export type UserDirectoryResponse = {
+  items: User[];
+  total: number;
+  page: number;
+  limit: number;
+  pages: number;
+  role_counts: {
+    all: number;
+    student: number;
+    faculty: number;
+    hod: number;
+    admin: number;
+  };
+};
+
 export type IntegrationProvider = {
   provider_id: string;
   name: string;

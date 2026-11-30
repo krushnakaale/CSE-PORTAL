@@ -1575,9 +1575,10 @@ Based on the current repository implementation:
 - Modular FastAPI backend (`backend/app/...`) mounting `/api/v1/*` and compatibility `/api/*` routes with MongoDB indexes.
 - Argon2 authentication, HTTP-only Strict cookies, Origin/CSRF guard, login rate limiting, security response headers, and recent re-authentication enforcement for key vault operations.
 - Advanced User Profile & Account Settings (`/portal/profile`) for Admin, HOD, Faculty, and Student: profile photo upload (validated MIME/magic bytes), object-level restriction keeping institutional fields (`role`, `enrollment_number`, `employee_id`, `semester`, `division`) Admin-only, password change, notification preferences, active session list & remote revocation, and audit history.
+- Enterprise Admin User Directory (`Users & Roles -> User Directory`): single-line Compact User Strips (`>= 56px` height, `16px` horizontal padding, `36px` avatars, aligned columns) with portal-rendered Contextual Action Menu (`256px` width desktop popover with auto viewport positioning and keyboard navigation; accessible bottom sheet on mobile), MongoDB-backed server-side search/filter/pagination (`/api/v1/admin/users/directory`), Admin user session revocation (`/api/v1/admin/users/{username}/sessions`), and user activity history (`/api/v1/admin/users/{username}/activity`), preserving current-account self-protection and confirmation dialogs.
 - Secure Integration & API Key Manager (`Settings -> Integrations -> API Keys`): AES-256-GCM credential encryption bound with AAD (`API_KEYS_MASTER_KEY` outside MongoDB, failing securely when unset), masked readout only, rotation, rollback, disable/delete, environment-managed read-only entries, audit history, and SSRF-safe allowlisted test endpoints.
 - Structured Academic Suite (`/api/v1/subjects`, `/attendance` unique-indexed percentage calculation, `/timetable` conflict validation, `/assignments` & graded `/submissions`, `/results` draft/published isolation) alongside CMS revisions, media uploads, notifications, feedback, enquiries, and analytics charts.
-- Automated backend integration suite (`backend/tests/test_api.py`) and Chromium Playwright responsive/theme E2E checks (`backend/tests/test_e2e_browser.py`).
+- Automated backend integration suite (`backend/tests/test_api.py`), public route & 6-theme Chromium Playwright suite (`backend/tests/test_e2e_browser.py`), and authenticated Admin User Directory Playwright suite (`backend/tests/test_admin_directory_e2e.py`).
 
 Latest base reference commit before feature upgrade:
 0867ced1c88173f786ba70efa576d96718498288
@@ -1586,7 +1587,7 @@ Latest base reference commit before feature upgrade:
 
 - External HTTPS / reverse proxy TLS termination and `COOKIE_SECURE=true` in production deployment.
 - Authenticated MongoDB user credentials and automated database backup/restore cron/runbook.
-- Authenticated Playwright E2E scripts covering logged-in UI flows in CI alongside public route tests.
+- Full-portal authenticated Playwright E2E coverage across Student/Faculty/HOD grading & submission flows in CI alongside public route and Admin User Directory E2E suites.
 - External Lighthouse/WCAG audit measurements in production environment.
 - Legacy `db.academic` text logs remain alongside structured collections for backward compatibility.
 

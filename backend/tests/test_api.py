@@ -371,3 +371,68 @@ def test_integration_api_keys_encryption_reauth_and_fail_secure():
     finally:
         if prev_master is not None:
             os.environ['API_KEYS_MASTER_KEY'] = prev_master
+
+
+def test_admin_user_directory_pagination_search_sessions_and_activity():
+    admin_c = login_client('admin')
+    fac_c = login_client('faculty')
+
+    # Non-admin blocked from directory, user sessions, and activity
+    assert fac_c.get('/api/v1/admin/users/directory').status_code == 403
+    assert fac_c.get('/api/v1/admin/users/student/sessions').status_code == 403
+    assert fac_c.get('/api/v1/admin/users/student/activity').status_code == 403
+
+    # Seed extra synthetic users for pagination & search testing
+    for i in range(1, 14):
+        res = admin_c.post(
+            '/api/v1/admin/users',
+            json={
+                'username': f'batch26_{i:02d}',
+                'role': 'student',
+                'password': 'BatchStudent1234!',
+                'full_name': f'Scholar {i:02d}',
+                'email': f'scholar{i:02d}@campus.edu',
+                'enrollment_number': f'EN26-{i:03d}',
+            },
+            headers=HEADERS,
+        )
+        assert res.status_code == 200
+
+    # Deactivate one user to verify status filter
+    deact = admin_c.patch('/api/v1/admin/users/batch26_02/status', json={'active': False}, headers=HEADERS)
+    assert deact.status_code == 200
+
+    # Page 1 / limit 5
+    p1 = admin_c.get('/api/v1/admin/users/directory?limit=5&page=1').json()
+    assert len(p1['items']) == 5
+    assert p1['total'] >= 18
+    assert p1['pages'] >= 4
+    assert p1['role_counts']['student'] >= 15
+
+    # Server search with special regex chars safely escaped
+    regex_safe = admin_c.get('/api/v1/admin/users/directory?q=EN26-005').json()
+    assert regex_safe['total'] == 1
+    assert regex_safe['items'][0]['username'] == 'batch26_05'
+
+    # Status filter inactive
+    inact = admin_c.get('/api/v1/admin/users/directory?status=inactive').json()
+    assert any(u['username'] == 'batch26_02' for u in inact['items'])
+
+    # Admin session listing & revocation for target user
+    stu_s = login_client('batch26_01', 'BatchStudent1234!')
+    sessions = admin_c.get('/api/v1/admin/users/batch26_01/sessions').json()
+    assert len(sessions) == 1
+    sid = sessions[0]['session_id']
+    assert admin_c.delete(f'/api/v1/admin/users/batch26_01/sessions/{sid}', headers=HEADERS).status_code == 200
+    assert stu_s.get('/api/v1/me').status_code == 401
+
+    # Admin self-session revocation prevented cleanly
+    own_sessions = admin_c.get('/api/v1/admin/users/admin/sessions').json()
+    current_sid = [s['session_id'] for s in own_sessions if s['is_current']][0]
+    assert admin_c.delete(f'/api/v1/admin/users/admin/sessions/{current_sid}', headers=HEADERS).status_code == 400
+
+    # Activity history returns audit events for user
+    act = admin_c.get('/api/v1/admin/users/batch26_01/activity').json()
+    assert len(act) >= 1
+    assert any('session_revoke' in a['action'] for a in act)
+
