@@ -3,6 +3,7 @@ from fastapi import FastAPI
 from app.api.v1.router import api_router
 from app.database.mongo import init_db
 from app.middleware.security import register_middleware
+from app.frontend import register_frontend_routes
 
 
 @asynccontextmanager
@@ -27,6 +28,8 @@ def create_app() -> FastAPI:
     application.include_router(api_router, prefix='/api/v1')
     # Backward compatibility alias for existing /api/* clients
     application.include_router(api_router, prefix='/api')
+    # Serve the built React app from the same host as the API when available.
+    register_frontend_routes(application)
     return application
 
 

@@ -9,9 +9,14 @@ load_dotenv(BACKEND_DIR / '.env')
 
 MONGODB_URI = os.getenv('MONGODB_URI', 'mongodb://127.0.0.1:27017')
 MONGODB_DATABASE = os.getenv('MONGODB_DATABASE', 'cse_portal')
-APP_ORIGIN = os.getenv('APP_ORIGIN', 'http://127.0.0.1:5173')
-ALLOWED_ORIGINS = {o.strip() for o in APP_ORIGIN.split(',') if o.strip()}
 COOKIE_SECURE = os.getenv('COOKIE_SECURE', 'false').lower() == 'true'
+# Local Vite stays the default only for development; hosted HTTPS must use an exact origin.
+APP_ORIGIN = os.getenv('APP_ORIGIN', '' if COOKIE_SECURE else 'http://127.0.0.1:5173')
+ALLOWED_ORIGINS = {o.strip().rstrip('/') for o in APP_ORIGIN.split(',') if o.strip()}
+# Render supplies its actual public URL at runtime, avoiding hardcoded hostnames.
+RENDER_EXTERNAL_URL = os.getenv('RENDER_EXTERNAL_URL', '').rstrip('/')
+if RENDER_EXTERNAL_URL.startswith('https://'):
+    ALLOWED_ORIGINS.add(RENDER_EXTERNAL_URL)
 SESSION_TTL_HOURS = int(os.getenv('SESSION_TTL_HOURS', '8'))
 
 STORAGE_DIR = ROOT_DIR / 'storage'

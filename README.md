@@ -102,6 +102,10 @@ CSE-PORTAL/
 - [x] Automated Pytest security/API tests & Playwright 320px–2560px 6-theme checks
 - [ ] Authenticated Playwright UI E2E in CI & production HTTPS/MongoDB auth deployment
 
+## Cloud deployment
+
+A single-origin Docker preview deployment for **Render + MongoDB Atlas** is configured in `Dockerfile` and `render.yaml`. See [deployment instructions](docs/DEPLOYMENT.md). Free hosting is **demo-only**: local uploads are ephemeral, and example public content must be replaced before any official launch.
+
 ## Windows setup
 Install MongoDB Community Server and start its local service. MongoDB Compass is optional. Keep the development server bound to localhost. In PowerShell from the root:
 
