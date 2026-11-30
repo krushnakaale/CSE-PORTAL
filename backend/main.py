@@ -93,3 +93,43 @@ def update(id:int,data:Entry,u=Depends(admin)):
 def delete(id:int,u=Depends(admin)):
     if not db.content.delete_one({'id':id}).deleted_count: raise HTTPException(404)
     return {'ok':True}
+
+# Academic records: staff-managed, student-specific records are private.
+from typing import Literal
+class AcademicRecord(BaseModel):
+    kind: Literal['attendance','timetable','assignments','results']
+    title: str = Field(min_length=1,max_length=200)
+    details: str = Field(min_length=1,max_length=5000)
+    student: str = Field(default='',max_length=100)
+def staff(u=Depends(current)):
+    if u['role'] not in ('admin','hod','faculty'): raise HTTPException(403)
+    return u
+@app.get('/api/academic')
+def academic_list(u=Depends(current)):
+    query={} if u['role'] in ('admin','hod') else ({'owner':u['username']} if u['role']=='faculty' else {'$or':[{'student':u['username']},{'student':'','kind':{'$in':['timetable','assignments']}}]})
+    return [{**e,'_id':str(e['_id'])} for e in db.academic.find(query).sort('_id',-1).limit(500)]
+@app.post('/api/academic')
+def academic_create(data:AcademicRecord,u=Depends(staff)):
+    if data.kind in ('attendance','results') and not data.student: raise HTTPException(422,'Student username required')
+    if data.student and not db.users.find_one({'username':data.student,'role':'student'}): raise HTTPException(422,'Unknown student')
+    e={**data.model_dump(),'owner':u['username']}
+    result=db.academic.insert_one(e)
+    return {**e,'_id':str(result.inserted_id)}
+@app.delete('/api/academic/{id}')
+def academic_delete(id:str,u=Depends(staff)):
+    from bson import ObjectId
+    if not ObjectId.is_valid(id): raise HTTPException(404)
+    query={'_id':ObjectId(id)}
+    if u['role']=='faculty': query['owner']=u['username']
+    if not db.academic.delete_one(query).deleted_count: raise HTTPException(404)
+    return {'ok':True}
+@app.post('/api/events/{id}/register')
+def event_register(id:int,u=Depends(current)):
+    if u['role']!='student': raise HTTPException(403)
+    if not db.content.find_one({'id':id,'category':'Events','published':True}): raise HTTPException(404)
+    db.event_registrations.update_one({'_id':f"{id}:{u['_id']}"},{'$setOnInsert':{'event_id':id,'username':u['username'],'created':datetime.now(timezone.utc)}},upsert=True)
+    return {'ok':True}
+@app.get('/api/events/registrations')
+def registrations(u=Depends(current)):
+    query={} if u['role'] in ('admin','hod') else {'username':u['username']}
+    return list(db.event_registrations.find(query,{'_id':0}).limit(500))
