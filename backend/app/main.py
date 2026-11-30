@@ -29,6 +29,22 @@ def create_app() -> FastAPI:
     # Backward compatibility alias for existing /api/* clients
     application.include_router(api_router, prefix='/api')
     # Serve the built React app from the same host as the API when available.
+
+    # Root response for standalone backend deployment
+    from app.core.config import ROOT_DIR
+
+    if not (ROOT_DIR / "frontend" / "dist" / "index.html").is_file():
+        @application.api_route(
+            "/", methods=["GET", "HEAD"],
+            include_in_schema=False
+        )
+        async def root():
+            return {
+                "status": "ok",
+                "service": "CSE-PORTAL API",
+                "health": "/api/v1/health"
+            }
+
     register_frontend_routes(application)
     return application
 
