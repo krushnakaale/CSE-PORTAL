@@ -1,4 +1,5 @@
 # CSE-PORTAL
+<<<<<<< HEAD
 Development starter: React/TypeScript/Vite, FastAPI, PostgreSQL. Six color presets, appearance modes, 15 public sections, four account roles and admin text-content CRUD. No actual institutional data included.
 
 ## Windows setup
@@ -26,3 +27,6 @@ Sign in as admin; create draft content, verify it is not public, publish it, ver
 
 ## Limitations
 Local development only. No live database or browser verification performed. Academic dashboards are placeholders, CMS supports text only, theme preferences are local only. No migrations, rate limiting, password reset, audit logs, media uploads, production deployment, or automated tests yet. Do not use real student records or expose this starter publicly before security review. Plain CSS and fetch used to keep dependencies small instead of the previously proposed UI libraries. Schema bootstrap uses create_all; introduce Alembic before schema evolution.
+=======
+A modern full-stack Computer Science &amp; Engineering department portal featuring academic resources, role-based dashboards, dynamic CMS, and a universal theme system.
+>>>>>>> c2673e2c0145c048bce027d9b69d987922ccc7e9
