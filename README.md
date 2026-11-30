@@ -1,14 +1,14 @@
 <div align="center">
 
-# CSE — PORTAL
+<img src="docs/assets/readme-banner.svg" alt="CSE Portal — Computer Science and Engineering" width="100%" />
 
-### Computer Science & Engineering
+# CSE-PORTAL
 
 **Learn. Innovate. Lead.**
 
 A modern departmental website and academic workspace connecting students, faculty and the wider academic community.
 
-![Status](https://img.shields.io/badge/Status-Development-475569?style=for-the-badge) ![License](https://img.shields.io/badge/License-MIT-2563eb?style=for-the-badge) ![Architecture](https://img.shields.io/badge/Architecture-Full%20Stack-0f172a?style=for-the-badge)
+![Status](https://img.shields.io/badge/Status-Development-475569?style=flat-square) ![License](https://img.shields.io/badge/License-MIT-2563eb?style=flat-square) ![Architecture](https://img.shields.io/badge/Architecture-Full%20Stack-0f172a?style=flat-square) ![Last commit](https://img.shields.io/github/last-commit/krushnakaale/CSE-PORTAL?style=flat-square&color=475569)
 
 [Overview](#overview) · [Features](#features) · [Themes](#themes) · [Setup](#windows-setup) · [Developer](#about-the-developer)
 
@@ -28,13 +28,15 @@ CSE-PORTAL combines a responsive public department website with authenticated ac
 
 ## Technology Stack
 
+<p align="center"><sub>FRONTEND &nbsp; / &nbsp; BACKEND &nbsp; / &nbsp; DATA</sub></p>
+
 <div align="center">
 
-![React](https://img.shields.io/badge/React-18-087ea4?style=for-the-badge&logo=react&logoColor=white) ![TypeScript](https://img.shields.io/badge/TypeScript-5-3178c6?style=for-the-badge&logo=typescript&logoColor=white) ![Vite](https://img.shields.io/badge/Vite-6-646cff?style=for-the-badge&logo=vite&logoColor=white)
+![React](https://img.shields.io/badge/React-18-087ea4?style=flat-square&logo=react&logoColor=white) ![TypeScript](https://img.shields.io/badge/TypeScript-5-3178c6?style=flat-square&logo=typescript&logoColor=white) ![Vite](https://img.shields.io/badge/Vite-6-646cff?style=flat-square&logo=vite&logoColor=white)
 
-![Python](https://img.shields.io/badge/Python-Backend-3776ab?style=for-the-badge&logo=python&logoColor=white) ![FastAPI](https://img.shields.io/badge/FastAPI-API-009688?style=for-the-badge&logo=fastapi&logoColor=white) ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-Database-4169e1?style=for-the-badge&logo=postgresql&logoColor=white)
+![Python](https://img.shields.io/badge/Python-Backend-3776ab?style=flat-square&logo=python&logoColor=white) ![FastAPI](https://img.shields.io/badge/FastAPI-API-009688?style=flat-square&logo=fastapi&logoColor=white) ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-Database-4169e1?style=flat-square&logo=postgresql&logoColor=white)
 
-![CSS](https://img.shields.io/badge/CSS-Design%20System-475569?style=for-the-badge&logo=css3&logoColor=white) ![SQLAlchemy](https://img.shields.io/badge/SQLAlchemy-ORM-64748b?style=for-the-badge&logo=sqlalchemy&logoColor=white)
+![CSS](https://img.shields.io/badge/CSS-Design%20System-475569?style=flat-square&logo=css3&logoColor=white) ![SQLAlchemy](https://img.shields.io/badge/SQLAlchemy-ORM-64748b?style=flat-square&logo=sqlalchemy&logoColor=white)
 
 </div>
 
@@ -47,6 +49,8 @@ CSE-PORTAL combines a responsive public department website with authenticated ac
 - **Appearance:** Six presets with light, dark and system modes.
 
 ## Themes
+
+<p align="center"><sub>ONE DESIGN SYSTEM · SIX VISUAL IDENTITIES · THREE APPEARANCE MODES</sub></p>
 
 | Preset | Visual direction |
 | :--- | :--- |
@@ -116,13 +120,16 @@ Local development only. No live database or browser verification performed. Acad
 
 ### Krushna Kale
 
+<sub>PROJECT CREATOR</sub>
+
 **Python & Web Development Enthusiast**
 
 Building practical applications through thoughtful design, maintainable code and continuous learning.
 
-[![GitHub](https://img.shields.io/badge/GitHub-181717?style=for-the-badge&logo=github&logoColor=white)](https://github.com/krushnakaale)
-[![Portfolio](https://img.shields.io/badge/Portfolio-2563eb?style=for-the-badge&logo=vercel&logoColor=white)](https://krushnakaale.vercel.app)
-[![LinkedIn](https://img.shields.io/badge/LinkedIn-0a66c2?style=for-the-badge&logo=linkedin&logoColor=white)](https://www.linkedin.com/in/krushnakaale/)
+[![GitHub](https://img.shields.io/badge/GitHub-181717?style=flat-square&logo=github&logoColor=white)](https://github.com/krushnakaale)
+[![Portfolio](https://img.shields.io/badge/Portfolio-2563eb?style=flat-square&logo=vercel&logoColor=white)](https://krushnakaale.vercel.app)
+[![LinkedIn](https://img.shields.io/badge/LinkedIn-0a66c2?style=flat-square&logo=linkedin&logoColor=white)](https://www.linkedin.com/in/krushnakaale/)
+[![Instagram](https://img.shields.io/badge/Instagram-475569?style=flat-square&logo=instagram&logoColor=white)](https://www.instagram.com/krushnakaale/)
 
 </div>
 
