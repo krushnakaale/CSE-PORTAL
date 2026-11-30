@@ -1,23 +1,85 @@
-# CSE-PORTAL
+<div align="center">
 
-**Computer Science & Engineering Department Portal**
+# CSE — PORTAL
 
-A responsive full-stack academic website with 15 public sections, six themes, light/dark/system modes, four login roles and an admin content management system.
+### Computer Science & Engineering
+
+**Learn. Innovate. Lead.**
+
+A modern departmental website and academic workspace connecting students, faculty and the wider academic community.
+
+![Status](https://img.shields.io/badge/Status-Development-475569?style=for-the-badge) ![License](https://img.shields.io/badge/License-MIT-2563eb?style=for-the-badge) ![Architecture](https://img.shields.io/badge/Architecture-Full%20Stack-0f172a?style=for-the-badge)
+
+[Overview](#overview) · [Features](#features) · [Themes](#themes) · [Setup](#windows-setup) · [Developer](#about-the-developer)
+
+</div>
+
+---
+
+## Overview
+
+CSE-PORTAL combines a responsive public department website with authenticated academic workspaces and a database-backed content management system.
+
+| Public experience | Private workspace |
+| :--- | :--- |
+| 15 department sections | Four account roles |
+| Published notices and content | Admin content management |
+| Six visual presets | Database-backed authentication |
 
 ## Technology Stack
 
-React · TypeScript · Vite · Python · FastAPI · PostgreSQL · SQLAlchemy
+<div align="center">
 
-## Project Features
+![React](https://img.shields.io/badge/React-18-087ea4?style=for-the-badge&logo=react&logoColor=white) ![TypeScript](https://img.shields.io/badge/TypeScript-5-3178c6?style=for-the-badge&logo=typescript&logoColor=white) ![Vite](https://img.shields.io/badge/Vite-6-646cff?style=for-the-badge&logo=vite&logoColor=white)
 
-- Public department website and published notices
-- Admin content creation, editing, deletion and draft/publish workflow
-- Admin, HOD, Faculty and Student authentication
-- Six theme presets and locally stored preferences
-- Database-backed content and sessions
+![Python](https://img.shields.io/badge/Python-Backend-3776ab?style=for-the-badge&logo=python&logoColor=white) ![FastAPI](https://img.shields.io/badge/FastAPI-API-009688?style=for-the-badge&logo=fastapi&logoColor=white) ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-Database-4169e1?style=for-the-badge&logo=postgresql&logoColor=white)
 
-## Getting Started
+![CSS](https://img.shields.io/badge/CSS-Design%20System-475569?style=for-the-badge&logo=css3&logoColor=white) ![SQLAlchemy](https://img.shields.io/badge/SQLAlchemy-ORM-64748b?style=for-the-badge&logo=sqlalchemy&logoColor=white)
 
+</div>
+
+## Features
+
+- **Public website:** Home, About, HOD Desk, Faculty, Academics, Infrastructure, Achievements, Events, Gallery, Placements, Research, Projects, Notices, Downloads and Contact.
+- **Content studio:** Create, edit, delete, draft and publish text content.
+- **Unified authentication:** Admin, HOD, Faculty and Student roles.
+- **Persistence:** PostgreSQL-backed content and sessions.
+- **Appearance:** Six presets with light, dark and system modes.
+
+## Themes
+
+| Preset | Visual direction |
+| :--- | :--- |
+| ![Academic Blue](https://img.shields.io/badge/Academic%20Blue-2563eb?style=flat-square) | Institutional blue |
+| ![Noir Minimal](https://img.shields.io/badge/Noir%20Minimal-18181b?style=flat-square) | Monochrome |
+| ![Emerald Tech](https://img.shields.io/badge/Emerald%20Tech-047857?style=flat-square) | Technology-inspired green |
+| ![Royal Indigo](https://img.shields.io/badge/Royal%20Indigo-6366f1?style=flat-square) | Elegant indigo |
+| ![Modern Slate](https://img.shields.io/badge/Modern%20Slate-475569?style=flat-square) | Neutral slate |
+| ![Academic Maroon](https://img.shields.io/badge/Academic%20Maroon-991b1b?style=flat-square) | Traditional burgundy |
+
+## Project Structure
+
+```text
+CSE-PORTAL/
+├── frontend/       React + TypeScript
+│   └── src/        UI and theme styles
+├── backend/        FastAPI + SQLAlchemy
+│   ├── main.py
+│   ├── setup_db.py
+│   └── requirements.txt
+├── README.md
+└── LICENSE
+```
+
+## Development Roadmap
+
+- [x] Initial frontend and backend source
+- [x] Theme presets and appearance controls
+- [x] Role-based authentication foundation
+- [x] Text content management foundation
+- [ ] Academic management modules
+- [ ] Advanced Theme Studio and media management
+- [ ] Automated tests and production security review
 
 ## Windows setup
 Create PostgreSQL database `cse_portal` and a dedicated owner `cse_user` with a strong password using pgAdmin. In PowerShell from the root:
@@ -45,18 +107,33 @@ Sign in as admin; create draft content, verify it is not public, publish it, ver
 ## Limitations
 Local development only. No live database or browser verification performed. Academic dashboards are placeholders, CMS supports text only, theme preferences are local only. No migrations, rate limiting, password reset, audit logs, media uploads, production deployment, or automated tests yet. Do not use real student records or expose this starter publicly before security review. Plain CSS and fetch used to keep dependencies small instead of the previously proposed UI libraries. Schema bootstrap uses create_all; introduce Alembic before schema evolution.
 
+
+---
+
 ## About the Developer
 
 <div align="center">
 
 ### Krushna Kale
 
-Passionate about Python, web development and building practical applications through continuous learning.
+**Python & Web Development Enthusiast**
 
-[GitHub](https://github.com/krushnakaale) · [Portfolio](https://krushnakaale.vercel.app) · [LinkedIn](https://www.linkedin.com/in/krushnakaale/)
+Building practical applications through thoughtful design, maintainable code and continuous learning.
+
+[![GitHub](https://img.shields.io/badge/GitHub-181717?style=for-the-badge&logo=github&logoColor=white)](https://github.com/krushnakaale)
+[![Portfolio](https://img.shields.io/badge/Portfolio-2563eb?style=for-the-badge&logo=vercel&logoColor=white)](https://krushnakaale.vercel.app)
+[![LinkedIn](https://img.shields.io/badge/LinkedIn-0a66c2?style=for-the-badge&logo=linkedin&logoColor=white)](https://www.linkedin.com/in/krushnakaale/)
 
 </div>
 
 ## License
 
 [MIT License](LICENSE)
+
+---
+
+<div align="center">
+
+**CSE-PORTAL** · Designed for learning, collaboration and innovation.
+
+</div>
