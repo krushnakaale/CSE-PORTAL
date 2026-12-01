@@ -23,14 +23,17 @@ import {
   SkeletonGrid,
   StatusAlert,
 } from '../../components/ui/UiPrimitives';
+import { SystemSettingsPanel } from './SystemSettingsPanel';
 
 export function IntegrationsManager() {
+  const [settingsTab, setSettingsTab] = useState<'email' | 'keys' | 'policies' | 'history'>('email');
   const [status, setStatus] = useState('');
   const [error, setError] = useState('');
 
   // Re-authentication modal state
   const [reauthOpen, setReauthOpen] = useState(false);
   const [reauthPassword, setReauthPassword] = useState('');
+  const [reauthTotp, setReauthTotp] = useState('');
   const [reauthUnlocked, setReauthUnlocked] = useState(false);
 
   // Add / Rotate Key Modal
@@ -39,6 +42,8 @@ export function IntegrationsManager() {
   const [expiresAt, setExpiresAt] = useState('');
   const [noteInput, setNoteInput] = useState('');
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [testEmailTo, setTestEmailTo] = useState('');
+  const [emailTesting, setEmailTesting] = useState(false);
 
   const {
     data: overview,
@@ -47,6 +52,17 @@ export function IntegrationsManager() {
   } = useQuery<IntegrationsOverview>({
     queryKey: ['admin-integrations'],
     queryFn: () => api<IntegrationsOverview>('admin/integrations'),
+  });
+
+  const { data: emailStatus, refetch: refetchEmailStatus } = useQuery<{
+    configured: boolean;
+    provider: string | null;
+    source?: string | null;
+    from_address?: string | null;
+    error?: string | null;
+  }>({
+    queryKey: ['admin-email-status'],
+    queryFn: () => api('admin/integrations/email/status'),
   });
 
   const { data: audits = [], refetch: refetchAudits } = useQuery<AuditLogItem[]>({
@@ -58,8 +74,12 @@ export function IntegrationsManager() {
     e.preventDefault();
     setError('');
     try {
-      await api('auth/reauthenticate', 'POST', { password: reauthPassword });
+      await api('auth/reauthenticate', 'POST', {
+        password: reauthPassword,
+        totp_code: reauthTotp.trim(),
+      });
       setReauthPassword('');
+      setReauthTotp('');
       setReauthUnlocked(true);
       setReauthOpen(false);
       setStatus('Administrator re-authentication verified for 10 minutes.');
@@ -78,7 +98,13 @@ export function IntegrationsManager() {
       await refetchAudits();
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
-      if (msg.toLowerCase().includes('re-authenticated') || msg.toLowerCase().includes('confirmation required')) {
+      const low = msg.toLowerCase();
+      if (
+        low.includes('re-authenticated') ||
+        low.includes('reauthentication') ||
+        low.includes('confirmation required') ||
+        low.includes('verified mfa authentication')
+      ) {
         setReauthUnlocked(false);
         setReauthOpen(true);
       }
@@ -165,7 +191,41 @@ export function IntegrationsManager() {
       <StatusAlert kind="success" message={status} onClose={() => setStatus('')} />
       <StatusAlert kind="error" message={error} onClose={() => setError('')} />
 
+      {/* Centralized System Settings Tabs */}
+      <div className="flex flex-wrap gap-2" role="tablist" aria-label="Admin configuration sections">
+        {[
+          { id: 'email', label: 'Email Service & SMTP' },
+          { id: 'policies', label: 'OTP, Sessions & Auth Policy' },
+          { id: 'keys', label: 'API Keys Vault' },
+          { id: 'history', label: 'History & Infra Health' },
+        ].map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            onClick={() => setSettingsTab(t.id as any)}
+            className={`studio-btn px-3.5 py-2 text-xs font-bold transition ${
+              settingsTab === t.id
+                ? 'bg-accent text-white'
+                : 'border border-line bg-surface text-ink hover:border-accent-text'
+            }`}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+
+      {settingsTab !== 'keys' && (
+        <SystemSettingsPanel
+          mode={settingsTab}
+          onRequireReauth={() => {
+            setReauthUnlocked(false);
+            setReauthOpen(true);
+          }}
+        />
+      )}
+
       {/* Integrations Directory */}
+      {settingsTab === 'keys' && (
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         {integrations.map((item) => {
           const isReadOnlyEnv = !item.db_override_allowed;
@@ -363,6 +423,64 @@ export function IntegrationsManager() {
           );
         })}
       </div>
+      )}
+
+      {/* Transactional Email Quick Test Box (visible on Email & Vault tabs) */}
+      <div className="studio-card border border-line bg-surface p-5 shadow-xs space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="text-base font-bold text-ink">Transactional Email Delivery &amp; OTP Gateway</h3>
+            <p className="text-xs text-muted">
+              Used by Student Signup OTP, Email Verification, Recovery Links, and Account Approval Notices.
+            </p>
+          </div>
+          <Badge variant={emailStatus?.configured ? 'success' : 'outline'}>
+            {emailStatus?.configured
+              ? `${emailStatus.provider} (${emailStatus.source || 'env'})`
+              : 'Unconfigured'}
+          </Badge>
+        </div>
+        <div className="text-xs text-muted">
+          Sender Address: <strong className="font-mono text-ink">{emailStatus?.from_address || 'EMAIL_FROM / SMTP_FROM unset'}</strong>
+          {emailStatus?.error ? (
+            <span className="mt-1 block font-medium text-red-600">{emailStatus.error}</span>
+          ) : null}
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <input
+            type="email"
+            value={testEmailTo}
+            onChange={(e) => setTestEmailTo(e.target.value)}
+            placeholder="Authorized admin test recipient email"
+            className="min-w-0 flex-1 text-xs"
+          />
+          <button
+            type="button"
+            disabled={emailTesting || !testEmailTo.trim()}
+            onClick={async () => {
+              setError('');
+              setStatus('');
+              setEmailTesting(true);
+              try {
+                const res = await api<{ message: string; provider: string; from_address: string }>(
+                  'admin/integrations/email/test',
+                  'POST',
+                  { recipient: testEmailTo.trim() }
+                );
+                setStatus(`${res.message} (${res.provider} from ${res.from_address})`);
+                await Promise.all([refetchEmailStatus(), refetchAudits()]);
+              } catch (err) {
+                setError(err instanceof Error ? err.message : 'Test email failed');
+              } finally {
+                setEmailTesting(false);
+              }
+            }}
+            className="studio-btn bg-accent px-4 py-2 text-xs font-bold text-white disabled:opacity-50"
+          >
+            {emailTesting ? 'Sending Test...' : 'Send Test Email'}
+          </button>
+        </div>
+      </div>
 
       {/* Integration Audit Trail */}
       <div className="studio-card border border-line bg-surface p-5 shadow-xs">
@@ -408,12 +526,12 @@ export function IntegrationsManager() {
       {/* Re-Authentication Modal */}
       <ModalDialog
         open={reauthOpen}
-        title="Confirm Administrator Password"
+        title="Confirm Administrator Credentials"
         onClose={() => setReauthOpen(false)}
         maxWidth="max-w-md"
       >
         <p className="mb-3 text-xs leading-relaxed text-muted">
-          Modifying, rotating, rolling back, or deleting encrypted API keys requires recent password verification.
+          Modifying security policies, email settings, or encrypted API keys requires recent password (and authenticator TOTP when MFA is enabled) confirmation.
         </p>
         <form onSubmit={handleReauth} className="flex flex-col gap-3">
           <label className="flex flex-col gap-1 text-xs font-semibold text-ink">
@@ -424,6 +542,18 @@ export function IntegrationsManager() {
               autoComplete="current-password"
               value={reauthPassword}
               onChange={(e) => setReauthPassword(e.target.value)}
+            />
+          </label>
+          <label className="flex flex-col gap-1 text-xs font-semibold text-ink">
+            Authenticator Code (required if MFA enabled)
+            <input
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              maxLength={12}
+              placeholder="6-digit TOTP or recovery code"
+              value={reauthTotp}
+              onChange={(e) => setReauthTotp(e.target.value)}
+              className="font-mono"
             />
           </label>
           <button className="studio-btn bg-accent px-4 py-2.5 text-xs font-bold text-white">

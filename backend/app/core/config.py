@@ -18,6 +18,23 @@ RENDER_EXTERNAL_URL = os.getenv('RENDER_EXTERNAL_URL', '').rstrip('/')
 if RENDER_EXTERNAL_URL.startswith('https://'):
     ALLOWED_ORIGINS.add(RENDER_EXTERNAL_URL)
 SESSION_TTL_HOURS = int(os.getenv('SESSION_TTL_HOURS', '8'))
+SESSION_IDLE_MINUTES = int(os.getenv('SESSION_IDLE_MINUTES', '60'))
+EMAIL_FROM = (os.getenv('EMAIL_FROM') or os.getenv('SMTP_FROM') or 'noreply@cse-portal.example.com').strip()
+PUBLIC_PORTAL_URL = (os.getenv('PUBLIC_PORTAL_URL') or RENDER_EXTERNAL_URL or APP_ORIGIN.split(',')[0].strip() or 'http://127.0.0.1:5173').rstrip('/')
+DEPARTMENT_NAME = os.getenv('DEPARTMENT_NAME', 'Computer Science & Engineering')
+REQUIRE_PRIVILEGED_MFA = os.getenv('REQUIRE_PRIVILEGED_MFA', 'false').lower() == 'true'
+
+SEMESTER_YEAR_MAP: dict[int, str] = {
+    1: 'First Year',
+    2: 'First Year',
+    3: 'Second Year',
+    4: 'Second Year',
+    5: 'Third Year',
+    6: 'Third Year',
+    7: 'Final Year',
+    8: 'Final Year',
+}
+ACTIVE_REG_SEMESTERS: tuple[int, ...] = (3, 4, 5, 6, 7, 8)
 
 STORAGE_DIR = ROOT_DIR / 'storage'
 PUBLIC_STORAGE_DIR = STORAGE_DIR / 'public'

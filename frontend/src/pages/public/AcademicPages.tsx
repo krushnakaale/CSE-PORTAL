@@ -16,9 +16,12 @@ import { api } from '../../services/api';
 import { formatBytes, parseAcademicDetails } from '../../utils/contentParsers';
 import {
   Badge,
+  CompactTabs,
   EmptyState,
+  ExpandableText,
   GalleryLightbox,
   LightboxItem,
+  PaginationBar,
   SearchFilterBar,
 } from '../../components/ui/UiPrimitives';
 import { PublicSectionShell } from './PublicSectionShell';
@@ -51,6 +54,8 @@ function extractTechTags(text: string): string[] {
 export function AcademicsPage({ entries }: { entries: Entry[] }) {
   const [activeTab, setActiveTab] = useState<'curriculum' | 'calendar' | 'resources'>('curriculum');
   const [semesterFilter, setSemesterFilter] = useState('All');
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(6);
   const [lightboxIdx, setLightboxIdx] = useState<number | null>(null);
 
   const { data: courses = [], isLoading: coursesLoading } = useQuery<PublicCourse[]>({
@@ -62,6 +67,8 @@ export function AcademicsPage({ entries }: { entries: Entry[] }) {
   const semesters = ['All', ...Array.from(new Set(courses.map((c) => c.semester).filter(Boolean)))];
   const visibleCourses =
     semesterFilter === 'All' ? courses : courses.filter((c) => c.semester === semesterFilter);
+  const safePage = Math.min(page, Math.max(1, Math.ceil(visibleCourses.length / pageSize)));
+  const pageCourses = visibleCourses.slice((safePage - 1) * pageSize, safePage * pageSize);
 
   const calendarRecords = records.filter((r) =>
     parseAcademicDetails(r.body).type.toLowerCase().includes('calendar')
@@ -88,55 +95,66 @@ export function AcademicsPage({ entries }: { entries: Entry[] }) {
       title="Curriculum, Course Catalog & Calendar"
       subtitle="Verified semester course structure, academic schedules, and official PDF evaluation guidelines."
       rightSlot={
-        <div className="flex max-w-full flex-wrap rounded-xl border border-line bg-surface p-1" role="tablist">
-          {[
-            { id: 'curriculum', label: 'Curriculum Table' },
-            { id: 'calendar', label: 'Academic Calendar' },
-            { id: 'resources', label: 'Syllabus & Guidelines' },
-          ].map((tab) => (
-            <button
-              key={tab.id}
-              type="button"
-              role="tab"
-              aria-selected={activeTab === tab.id}
-              onClick={() => setActiveTab(tab.id as any)}
-              className={`rounded-lg px-3 py-1.5 text-xs font-bold transition ${
-                activeTab === tab.id ? 'bg-accent text-white' : 'text-muted hover:text-ink'
-              }`}
-            >
-              {tab.label}
-            </button>
-          ))}
-        </div>
+        <CompactTabs
+          ariaLabel="Academics sections"
+          active={activeTab}
+          onChange={setActiveTab}
+          tabs={[
+            { id: 'curriculum', label: 'Curriculum' },
+            { id: 'calendar', label: 'Calendar' },
+            { id: 'resources', label: 'Guidelines' },
+          ]}
+        />
       }
     >
       {activeTab === 'curriculum' && (
-        <div className="flex flex-col gap-5">
-          <div className="flex flex-wrap items-center justify-between gap-4">
-            <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Semester filter">
-              {semesters.map((sem) => (
-                <button
-                  key={sem}
-                  type="button"
-                  role="tab"
-                  aria-selected={semesterFilter === sem}
-                  onClick={() => setSemesterFilter(sem)}
-                  className={`rounded-full border px-3.5 py-1 text-xs font-semibold transition ${
-                    semesterFilter === sem
-                      ? 'border-accent bg-accent text-white'
-                      : 'border-line bg-surface text-muted hover:text-ink'
-                  }`}
-                >
-                  {sem}
-                </button>
-              ))}
-            </div>
-            <span className="font-mono text-xs text-muted">
-              {visibleCourses.length} courses listed
-            </span>
+        <div className="flex flex-col gap-3.5">
+          <div className="no-scrollbar flex max-w-full flex-nowrap gap-1.5 overflow-x-auto pb-1 sm:flex-wrap" role="tablist" aria-label="Semester filter">
+            {semesters.map((sem) => (
+              <button
+                key={sem}
+                type="button"
+                role="tab"
+                aria-selected={semesterFilter === sem}
+                onClick={() => {
+                  setSemesterFilter(sem);
+                  setPage(1);
+                }}
+                className={`min-h-[40px] shrink-0 rounded-full border px-3 text-xs font-semibold transition sm:min-h-[34px] ${
+                  semesterFilter === sem
+                    ? 'border-accent bg-accent text-white'
+                    : 'border-line bg-surface text-muted hover:text-ink'
+                }`}
+              >
+                {sem}
+              </button>
+            ))}
           </div>
 
-          <div className="overflow-x-auto rounded-xl border border-line bg-surface shadow-xs">
+          <PaginationBar
+            page={safePage}
+            totalItems={visibleCourses.length}
+            pageSize={pageSize}
+            onPageChange={setPage}
+            onPageSizeChange={setPageSize}
+          />
+
+          <div className="flex flex-col gap-2 md:hidden">
+            {pageCourses.map((c) => (
+              <div key={c.code} className="studio-card flex items-center justify-between gap-3 border border-line bg-surface px-3.5 py-2.5 text-xs shadow-xs">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <span className="font-mono font-bold text-accent-text">{c.code}</span>
+                    <span className="text-muted">{c.semester}</span>
+                  </div>
+                  <div className="mt-0.5 font-bold text-ink">{c.name}</div>
+                </div>
+                <Badge variant="outline">{c.credits} Cr</Badge>
+              </div>
+            ))}
+          </div>
+
+          <div className="hidden overflow-x-auto rounded-xl border border-line bg-surface shadow-xs md:block">
             <table className="w-full border-collapse text-left text-sm">
               <thead className="border-b border-line bg-bg font-mono text-xs uppercase text-muted">
                 <tr>
@@ -147,7 +165,7 @@ export function AcademicsPage({ entries }: { entries: Entry[] }) {
                 </tr>
               </thead>
               <tbody className="divide-y divide-line">
-                {visibleCourses.map((c) => (
+                {pageCourses.map((c) => (
                   <tr key={c.code} className="hover:bg-bg/60">
                     <td className="px-4 py-3 font-mono text-xs font-bold text-accent-text">
                       {c.code}
@@ -324,6 +342,7 @@ export function AcademicsPage({ entries }: { entries: Entry[] }) {
 export function ResearchPage({ entries }: { entries: Entry[] }) {
   const [query, setQuery] = useState('');
   const [cluster, setCluster] = useState('All');
+  const [page, setPage] = useState(1);
 
   const records = entries.filter((e) => e.published && e.category === 'Research');
   const clusters = ['All', 'AI & Healthcare', 'Cloud & Security', 'Compilers & Analysis'];
@@ -335,6 +354,9 @@ export function ResearchPage({ entries }: { entries: Entry[] }) {
     if (cluster === 'Compilers & Analysis' && !text.includes('compiler')) return false;
     return text.includes(query.toLowerCase());
   });
+  const pageSize = 5;
+  const safePage = Math.min(page, Math.max(1, Math.ceil(filtered.length / pageSize)));
+  const pageItems = filtered.slice((safePage - 1) * pageSize, safePage * pageSize);
 
   return (
     <PublicSectionShell
@@ -342,37 +364,46 @@ export function ResearchPage({ entries }: { entries: Entry[] }) {
       title="Research Clusters & Publications Directory"
       subtitle="Faculty-mentored research groups, systems labs, and technical publication tracks."
     >
-      <div className="flex flex-col gap-6">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-4">
+        <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex-1">
             <SearchFilterBar
               value={query}
-              onChange={setQuery}
+              onChange={(v) => {
+                setQuery(v);
+                setPage(1);
+              }}
               label="Search research publications"
               placeholder="Search research areas, frameworks, or topics..."
             />
           </div>
-          <div className="flex flex-wrap gap-1.5" role="tablist">
-            {clusters.map((c) => (
-              <button
-                key={c}
-                type="button"
-                role="tab"
-                aria-selected={cluster === c}
-                onClick={() => setCluster(c)}
-                className={`rounded-full border px-3 py-1.5 text-xs font-semibold transition ${
-                  cluster === c
-                    ? 'border-accent bg-accent text-white'
-                    : 'border-line bg-surface text-muted hover:text-ink'
-                }`}
-              >
-                {c}
-              </button>
-            ))}
-          </div>
+          <CompactTabs
+            ariaLabel="Research clusters"
+            active={cluster}
+            onChange={(c) => {
+              setCluster(c);
+              setPage(1);
+            }}
+            tabs={clusters.map((c) => ({ id: c, label: c }))}
+          />
         </div>
 
-        <div className="overflow-x-auto rounded-xl border border-line bg-surface shadow-xs">
+        <PaginationBar page={safePage} totalItems={filtered.length} pageSize={pageSize} onPageChange={setPage} />
+
+        <div className="flex flex-col gap-2.5 md:hidden">
+          {pageItems.map((r) => (
+            <article key={r.id} className="studio-card border border-line bg-surface p-3.5 shadow-xs">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-mono text-[11px] font-bold text-accent-text">RES-{String(r.id).padStart(3, '0')}</span>
+                <Link to="/faculty" className="text-xs font-bold text-accent-text hover:underline">Mentors ↗</Link>
+              </div>
+              <h2 className="mt-1 text-sm font-bold text-ink">{r.title}</h2>
+              <div className="mt-1"><ExpandableText text={r.body} maxChars={140} /></div>
+            </article>
+          ))}
+        </div>
+
+        <div className="hidden overflow-x-auto rounded-xl border border-line bg-surface shadow-xs md:block">
           <table className="w-full border-collapse text-left text-sm">
             <thead className="border-b border-line bg-bg font-mono text-xs uppercase text-muted">
               <tr>
@@ -383,19 +414,19 @@ export function ResearchPage({ entries }: { entries: Entry[] }) {
               </tr>
             </thead>
             <tbody className="divide-y divide-line">
-              {filtered.map((r) => (
+              {pageItems.map((r) => (
                 <tr key={r.id} className="hover:bg-bg/50">
-                  <td className="px-4 py-4 font-mono text-xs font-bold text-accent-text">
+                  <td className="px-4 py-3.5 font-mono text-xs font-bold text-accent-text">
                     RES-{String(r.id).padStart(3, '0')}
                   </td>
-                  <td className="px-4 py-4 font-bold text-ink">
+                  <td className="px-4 py-3.5 font-bold text-ink">
                     <div className="flex items-center gap-2">
                       <FlaskConical className="h-4 w-4 shrink-0 text-accent-text" />
                       <span>{r.title}</span>
                     </div>
                   </td>
-                  <td className="px-4 py-4 text-xs leading-relaxed text-muted">{r.body}</td>
-                  <td className="px-4 py-4">
+                  <td className="px-4 py-3.5 text-xs leading-relaxed text-muted">{r.body}</td>
+                  <td className="px-4 py-3.5">
                     <Link to="/faculty" className="text-xs font-bold text-accent-text hover:underline whitespace-nowrap">
                       Mentors ↗
                     </Link>
@@ -428,6 +459,7 @@ export function ResearchPage({ entries }: { entries: Entry[] }) {
 export function ProjectsPage({ entries }: { entries: Entry[] }) {
   const [techFilter, setTechFilter] = useState('All');
   const [query, setQuery] = useState('');
+  const [page, setPage] = useState(1);
 
   const records = entries.filter((e) => e.published && e.category === 'Projects');
   const allTags = ['All', ...Array.from(new Set(records.flatMap((r) => extractTechTags(r.title + ' ' + r.body))))];
@@ -438,8 +470,12 @@ export function ProjectsPage({ entries }: { entries: Entry[] }) {
     return (r.title + ' ' + r.body).toLowerCase().includes(query.toLowerCase());
   });
 
-  const featured = filtered[0];
-  const rest = filtered.slice(1);
+  const featured = page === 1 ? filtered[0] : undefined;
+  const gridSource = page === 1 ? filtered.slice(1) : filtered;
+  const pageSize = 6;
+  const safePage = Math.min(page, Math.max(1, Math.ceil(filtered.length / pageSize)));
+  const pageItems =
+    safePage === 1 ? gridSource.slice(0, pageSize - 1) : filtered.slice((safePage - 1) * pageSize, safePage * pageSize);
 
   return (
     <PublicSectionShell
@@ -447,39 +483,34 @@ export function ProjectsPage({ entries }: { entries: Entry[] }) {
       title="Student Innovation & Capstone Showcase"
       subtitle="Inspect software prototypes, distributed platforms, and applied hardware-software builds by CSE teams."
     >
-      <div className="flex flex-col gap-8">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-4">
+        <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex-1">
             <SearchFilterBar
               value={query}
-              onChange={setQuery}
+              onChange={(v) => {
+                setQuery(v);
+                setPage(1);
+              }}
               label="Filter projects"
               placeholder="Search student projects or technology..."
             />
           </div>
-          <div className="flex flex-wrap gap-1.5" role="tablist">
-            {allTags.map((tag) => (
-              <button
-                key={tag}
-                type="button"
-                role="tab"
-                aria-selected={techFilter === tag}
-                onClick={() => setTechFilter(tag)}
-                className={`rounded-full border px-3 py-1 text-xs font-semibold transition ${
-                  techFilter === tag
-                    ? 'border-accent bg-accent text-white'
-                    : 'border-line bg-surface text-muted hover:text-ink'
-                }`}
-              >
-                {tag}
-              </button>
-            ))}
-          </div>
+          <CompactTabs
+            ariaLabel="Filter projects by technology"
+            active={techFilter}
+            onChange={(tag) => {
+              setTechFilter(tag);
+              setPage(1);
+            }}
+            tabs={allTags.map((t) => ({ id: t, label: t }))}
+          />
         </div>
 
-        {/* Featured Spotlight Project */}
+        <PaginationBar page={safePage} totalItems={filtered.length} pageSize={pageSize} onPageChange={setPage} />
+
         {featured && (
-          <article className="grid grid-cols-1 overflow-hidden rounded-2xl border border-line bg-surface shadow-sm lg:grid-cols-[1.1fr_1fr]">
+          <article className="grid grid-cols-1 overflow-hidden rounded-2xl border border-line bg-surface shadow-xs lg:grid-cols-[1fr_1.1fr]">
             <div className="aspect-[16/9] w-full overflow-hidden border-b border-line lg:aspect-auto lg:border-r lg:border-b-0">
               <img
                 src={PROJECT_IMAGES[0]}
@@ -487,12 +518,12 @@ export function ProjectsPage({ entries }: { entries: Entry[] }) {
                 className="h-full w-full object-cover"
               />
             </div>
-            <div className="flex flex-col justify-between p-6 sm:p-8">
+            <div className="flex flex-col justify-between p-4 sm:p-5">
               <div>
                 <Badge variant="solid">Featured Capstone</Badge>
-                <h2 className="mt-3 text-2xl font-extrabold text-ink">{featured.title}</h2>
-                <p className="mt-3 text-sm leading-relaxed text-muted">{featured.body}</p>
-                <div className="mt-4 flex flex-wrap gap-1.5">
+                <h2 className="mt-2 text-lg font-extrabold text-ink sm:text-xl">{featured.title}</h2>
+                <div className="mt-1.5"><ExpandableText text={featured.body} maxChars={160} /></div>
+                <div className="mt-2.5 flex flex-wrap gap-1.5">
                   {extractTechTags(featured.title + ' ' + featured.body).map((t) => (
                     <Badge key={t} variant="outline">{t}</Badge>
                   ))}
@@ -500,7 +531,7 @@ export function ProjectsPage({ entries }: { entries: Entry[] }) {
               </div>
               <Link
                 to={`/projects/${featured.id}`}
-                className="studio-btn mt-6 inline-flex items-center gap-1.5 self-start bg-accent px-4 py-2 text-xs font-bold text-white hover:brightness-90"
+                className="studio-btn mt-4 inline-flex min-h-[40px] items-center gap-1.5 self-start bg-accent px-4 py-2 text-xs font-bold text-white hover:brightness-90"
               >
                 View Full Architecture <ArrowUpRight className="h-4 w-4" />
               </Link>
@@ -508,10 +539,9 @@ export function ProjectsPage({ entries }: { entries: Entry[] }) {
           </article>
         )}
 
-        {/* Remaining Projects List */}
-        {rest.length > 0 && (
-          <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
-            {rest.map((p, idx) => {
+        {pageItems.length > 0 && (
+          <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2 lg:grid-cols-3">
+            {pageItems.map((p, idx) => {
               const img = PROJECT_IMAGES[(idx + 1) % PROJECT_IMAGES.length];
               return (
                 <article
@@ -519,21 +549,21 @@ export function ProjectsPage({ entries }: { entries: Entry[] }) {
                   className="flex flex-col overflow-hidden rounded-xl border border-line bg-surface shadow-xs transition hover:border-accent-text"
                 >
                   <img src={img} alt={p.title} className="aspect-[16/9] w-full border-b border-line object-cover" loading="lazy" />
-                  <div className="flex flex-1 flex-col p-5">
-                    <span className="font-mono text-[11px] font-bold text-accent-text">
+                  <div className="flex flex-1 flex-col p-3.5">
+                    <span className="font-mono text-[10px] font-bold text-accent-text">
                       PROJECT #{p.id}
                     </span>
-                    <h3 className="mt-1 text-lg font-bold text-ink">{p.title}</h3>
-                    <p className="mt-1.5 flex-1 text-sm text-muted">{p.body}</p>
-                    <div className="mt-4 flex items-center justify-between border-t border-line pt-3">
+                    <h3 className="mt-0.5 line-clamp-1 text-base font-bold text-ink">{p.title}</h3>
+                    <p className="mt-1 line-clamp-2 flex-1 text-xs text-muted">{p.body}</p>
+                    <div className="mt-3 flex items-center justify-between border-t border-line pt-2.5">
                       <div className="flex flex-wrap gap-1">
-                        {extractTechTags(p.title + ' ' + p.body).map((t) => (
-                          <span key={t} className="rounded bg-bg px-2 py-0.5 font-mono text-[10px] font-bold text-ink">
+                        {extractTechTags(p.title + ' ' + p.body).slice(0, 3).map((t) => (
+                          <span key={t} className="rounded bg-bg px-1.5 py-0.5 font-mono text-[10px] font-bold text-ink">
                             {t}
                           </span>
                         ))}
                       </div>
-                      <Link to={`/projects/${p.id}`} className="text-xs font-bold text-accent-text hover:underline">
+                      <Link to={`/projects/${p.id}`} className="inline-flex min-h-[44px] sm:min-h-[36px] items-center text-xs font-bold text-accent-text hover:underline">
                         Details →
                       </Link>
                     </div>
@@ -630,6 +660,7 @@ export function ProjectDetailPage({ entries }: { entries: Entry[] }) {
 export function DownloadsPage({ entries }: { entries: Entry[] }) {
   const [query, setQuery] = useState('');
   const [sourceTab, setSourceTab] = useState<'all' | 'files' | 'forms'>('all');
+  const [page, setPage] = useState(1);
 
   const { data: uploadedMedia = [] } = useQuery<MediaAsset[]>({
     queryKey: ['public-media'],
@@ -669,6 +700,9 @@ export function DownloadsPage({ entries }: { entries: Entry[] }) {
     ...(sourceTab === 'all' || sourceTab === 'files' ? fileRows : []),
     ...(sourceTab === 'all' || sourceTab === 'forms' ? formRows : []),
   ];
+  const pageSize = 5;
+  const safePage = Math.min(page, Math.max(1, Math.ceil(rows.length / pageSize)));
+  const pageRows = rows.slice((safePage - 1) * pageSize, safePage * pageSize);
 
   return (
     <PublicSectionShell
@@ -676,41 +710,64 @@ export function DownloadsPage({ entries }: { entries: Entry[] }) {
       title="Academic Resource Repository"
       subtitle="Official syllabus booklets, departmental request formats, guidelines, and uploaded files."
     >
-      <div className="flex flex-col gap-5">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-4">
+        <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex-1">
             <SearchFilterBar
               value={query}
-              onChange={setQuery}
+              onChange={(v) => {
+                setQuery(v);
+                setPage(1);
+              }}
               label="Search downloads"
               placeholder="Filter forms, syllabus PDFs, or uploaded files..."
             />
           </div>
-          <div className="flex gap-1.5" role="tablist">
-            {[
+          <CompactTabs
+            ariaLabel="Filter downloads by source"
+            active={sourceTab}
+            onChange={(t) => {
+              setSourceTab(t);
+              setPage(1);
+            }}
+            tabs={[
               { id: 'all', label: `All (${fileRows.length + formRows.length})` },
               { id: 'files', label: `Files (${fileRows.length})` },
               { id: 'forms', label: `Guides (${formRows.length})` },
-            ].map((t) => (
-              <button
-                key={t.id}
-                type="button"
-                role="tab"
-                aria-selected={sourceTab === t.id}
-                onClick={() => setSourceTab(t.id as any)}
-                className={`rounded-full border px-3 py-1.5 text-xs font-semibold transition ${
-                  sourceTab === t.id
-                    ? 'border-accent bg-accent text-white'
-                    : 'border-line bg-surface text-muted hover:text-ink'
-                }`}
-              >
-                {t.label}
-              </button>
-            ))}
-          </div>
+            ]}
+          />
         </div>
 
-        <div className="overflow-x-auto rounded-xl border border-line bg-surface shadow-xs">
+        <PaginationBar page={safePage} totalItems={rows.length} pageSize={pageSize} onPageChange={setPage} />
+
+        <div className="flex flex-col gap-2 md:hidden">
+          {pageRows.map((row) => (
+            <div key={row.id} className="studio-card flex items-center justify-between gap-3 border border-line bg-surface p-3.5 text-xs shadow-xs">
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5">
+                  <Badge variant="outline">{row.category}</Badge>
+                  <span className="font-mono text-[10px] text-muted">{row.size}</span>
+                </div>
+                <div className="mt-1 font-bold text-ink">{row.title}</div>
+              </div>
+              {row.url ? (
+                <a
+                  href={row.url}
+                  download={row.downloadName}
+                  className="studio-btn inline-flex min-h-[40px] shrink-0 items-center gap-1 bg-accent px-3 font-bold text-white"
+                >
+                  <Download className="h-3.5 w-3.5" /> Get
+                </a>
+              ) : (
+                <Link to="/academics" className="shrink-0 font-bold text-accent-text hover:underline">
+                  View ↗
+                </Link>
+              )}
+            </div>
+          ))}
+        </div>
+
+        <div className="hidden overflow-x-auto rounded-xl border border-line bg-surface shadow-xs md:block">
           <table className="w-full border-collapse text-left text-sm">
             <thead className="border-b border-line bg-bg font-mono text-xs uppercase text-muted">
               <tr>
@@ -721,9 +778,9 @@ export function DownloadsPage({ entries }: { entries: Entry[] }) {
               </tr>
             </thead>
             <tbody className="divide-y divide-line">
-              {rows.map((row) => (
+              {pageRows.map((row) => (
                 <tr key={row.id} className="hover:bg-bg/50">
-                  <td className="px-4 py-4">
+                  <td className="px-4 py-3.5">
                     <div className="flex items-start gap-2.5">
                       <FileText className="mt-0.5 h-4 w-4 shrink-0 text-accent-text" />
                       <div>
@@ -732,16 +789,16 @@ export function DownloadsPage({ entries }: { entries: Entry[] }) {
                       </div>
                     </div>
                   </td>
-                  <td className="px-4 py-4">
+                  <td className="px-4 py-3.5">
                     <Badge variant="outline">{row.category}</Badge>
                   </td>
-                  <td className="px-4 py-4 font-mono text-xs text-muted">{row.size}</td>
-                  <td className="px-4 py-4 text-right">
+                  <td className="px-4 py-3.5 font-mono text-xs text-muted">{row.size}</td>
+                  <td className="px-4 py-3.5 text-right">
                     {row.url ? (
                       <a
                         href={row.url}
                         download={row.downloadName}
-                        className="studio-btn inline-flex items-center gap-1 bg-accent px-3 py-1.5 text-xs font-bold text-white hover:brightness-90"
+                        className="studio-btn inline-flex min-h-[38px] items-center gap-1 bg-accent px-3 py-1.5 text-xs font-bold text-white hover:brightness-90"
                       >
                         <Download className="h-3.5 w-3.5" /> Download
                       </a>

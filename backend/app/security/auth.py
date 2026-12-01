@@ -13,6 +13,23 @@ from app.core.config import ALLOWED_UPLOAD_EXTENSIONS, ALLOWED_UPLOAD_MIMES
 ph = PasswordHasher()
 
 
+COMMON_WEAK_PASSWORDS = {
+    'password1234', 'password12345', '123456789012', 'qwertyuiop12',
+    'adminpassword', 'letmein12345', 'welcome12345', 'cseportal1234',
+}
+
+
+def validate_password_policy(plain: str) -> None:
+    if not 12 <= len(plain) <= 256:
+        raise HTTPException(status_code=422, detail='Password must contain 12 to 256 characters.')
+    lowered = plain.strip().lower()
+    if lowered in COMMON_WEAK_PASSWORDS or len(set(plain)) < 4:
+        raise HTTPException(
+            status_code=422,
+            detail='Choose a stronger passphrase avoiding common or repetitive patterns.',
+        )
+
+
 def digest_token(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
@@ -22,6 +39,8 @@ def hash_password(plain: str) -> str:
 
 
 def verify_password(hashed: str, plain: str) -> bool:
+    if not hashed or not plain:
+        return False
     try:
         return bool(ph.verify(hashed, plain))
     except VerificationError:
@@ -66,7 +85,33 @@ class LoginRateLimiter:
         self._failures.pop(key, None)
 
 
-login_limiter = LoginRateLimiter()
+login_limiter = LoginRateLimiter(max_attempts=8, window_seconds=60)
+recovery_limiter = LoginRateLimiter(max_attempts=5, window_seconds=300)
+otp_limiter = LoginRateLimiter(max_attempts=6, window_seconds=300)
+signup_limiter = LoginRateLimiter(max_attempts=8, window_seconds=300)
+
+
+def record_auth_attempt(
+    db,
+    identifier: str,
+    ip_address: str,
+    success: bool,
+    reason: str = '',
+    event: str = 'login',
+) -> None:
+    try:
+        db.authentication_attempts.insert_one(
+            {
+                'identifier': (identifier or '').strip().lower()[:150],
+                'ip_address': ip_address[:64],
+                'success': bool(success),
+                'reason': reason[:200],
+                'event': event,
+                'created_at': datetime.now(timezone.utc),
+            }
+        )
+    except Exception:
+        pass
 
 
 def validate_upload_metadata(filename: str, content_type: str | None) -> str:

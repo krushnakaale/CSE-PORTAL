@@ -1,0 +1,27 @@
+[1mdiff --git a/backend/app/main.py b/backend/app/main.py[m
+[1mindex 55be3b9..f3a759f 100644[m
+[1m--- a/backend/app/main.py[m
+[1m+++ b/backend/app/main.py[m
+[36m@@ -29,6 +29,22 @@[m [mdef create_app() -> FastAPI:[m
+     # Backward compatibility alias for existing /api/* clients[m
+     application.include_router(api_router, prefix='/api')[m
+     # Serve the built React app from the same host as the API when available.[m
+[32m+[m
+[32m+[m[32m    # Root response for standalone backend deployment[m
+[32m+[m[32m    from app.core.config import ROOT_DIR[m
+[32m+[m
+[32m+[m[32m    if not (ROOT_DIR / "frontend" / "dist" / "index.html").is_file():[m
+[32m+[m[32m        @application.api_route([m
+[32m+[m[32m            "/", methods=["GET", "HEAD"],[m
+[32m+[m[32m            include_in_schema=False[m
+[32m+[m[32m        )[m
+[32m+[m[32m        async def root():[m
+[32m+[m[32m            return {[m
+[32m+[m[32m                "status": "ok",[m
+[32m+[m[32m                "service": "CSE-PORTAL API",[m
+[32m+[m[32m                "health": "/api/v1/health"[m
+[32m+[m[32m            }[m
+[32m+[m
+     register_frontend_routes(application)[m
+     return application[m
+ [m

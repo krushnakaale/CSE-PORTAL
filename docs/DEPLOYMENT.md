@@ -75,6 +75,9 @@ docker run --rm -p 8000:8000 --env-file backend/.env cse-portal
 - **404 on direct links:** verify the Docker build completed, `frontend/dist/index.html` exists, and the SPA route fallback is enabled.
 - **Files disappear:** expected on a free ephemeral instance; configure durable storage before relying on uploads.
 - **Integration decryption fails:** check that the exact original `API_KEYS_MASTER_KEY` is still present.
+- **Transactional email unavailable (`"Transactional email is not configured on this server"`):**
+  - **Local Development:** Open **Admin → Settings → Email Service & SMTP**, unlock with password reauthentication, select **Gmail SMTP** (use a Google App Password with 2-Step Verification enabled), **Custom SMTP**, or **Resend / SendGrid**, enter sender email (`from_address`), save, then click **Test Connection** and **Send Test Email**. Optionally set `EMAIL_FROM` / `SMTP_*` / `RESEND_API_KEY` in `backend/.env` before running `start-cse-portal.bat`.
+  - **Render Production:** Ensure `API_KEYS_MASTER_KEY` is preserved across redeploys so MongoDB-encrypted credentials (`smtp_password_enc` in `system_settings` and keys in `integration_keys`) remain decryptable. Optionally configure fallback `RESEND_API_KEY` / `SENDGRID_API_KEY` and verified sender `EMAIL_FROM` in Render environment settings. Remember Render Free services restrict outbound port 25; prefer Resend/SendGrid HTTPS API or port `587` (`STARTTLS`) / `465` (`SSL`).
 - **Build failure:** review Docker build logs for `npm ci`, TypeScript validation, and Python dependency installation.
 
 References: https://render.com/docs/docker ; https://render.com/docs/free ; https://render.com/docs/connect-to-mongodb-atlas ; https://www.mongodb.com/docs/atlas/

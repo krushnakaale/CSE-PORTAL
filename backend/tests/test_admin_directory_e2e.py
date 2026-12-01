@@ -51,6 +51,7 @@ def _build_e2e_app() -> FastAPI:
 def e2e_server():
     assert (DIST_DIR / 'index.html').is_file(), 'Run npm run build before running E2E tests'
     ALLOWED_ORIGINS.add(BASE_URL)
+    ALLOWED_ORIGINS.add('http://127.0.0.1:5173')
     active_db_name = db.name
     client.drop_database(active_db_name)
     init_db()

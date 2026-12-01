@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import {
   BrowserRouter,
   Link,
+  Navigate,
   Route,
   Routes,
   useLocation,
@@ -65,8 +66,8 @@ const PlacementsPage = lazy(() =>
 const NoticesPage = lazy(() =>
   import('./pages/public/CampusPages').then((m) => ({ default: m.NoticesPage }))
 );
-const LoginPage = lazy(() =>
-  import('./pages/auth/LoginPage').then((m) => ({ default: m.LoginPage }))
+const AuthWorkspace = lazy(() =>
+  import('./pages/auth/AuthWorkspace').then((m) => ({ default: m.AuthWorkspace }))
 );
 const PortalDashboard = lazy(() =>
   import('./pages/dashboard/PortalDashboard').then((m) => ({ default: m.PortalDashboard }))
@@ -86,12 +87,20 @@ function RouteController({
   const location = useLocation();
   const navigate = useNavigate();
 
-  // Redirect legacy #Section hash links seamlessly to canonical clean routes
+  // Transition key changes per route (keeping nested /portal subviews smooth without shell remount)
+  const routeStageKey = location.pathname.startsWith('/portal') ? '/portal' : location.pathname;
+
+  // Redirect legacy #Section hash links seamlessly or scroll to same-page anchors cleanly
   useEffect(() => {
     if (location.hash) {
       const resolved = resolveLegacyHashToPath(location.hash);
       if (resolved) {
         navigate(resolved, { replace: true });
+        return;
+      }
+      const target = document.getElementById(location.hash.slice(1));
+      if (target) {
+        target.scrollIntoView({ behavior: 'smooth', block: 'start' });
         return;
       }
     }
@@ -101,12 +110,14 @@ function RouteController({
   // Dynamic Document Title, Meta Description & Robots noindex on private dashboards
   useEffect(() => {
     const isPrivate =
-      location.pathname.startsWith('/portal') || location.pathname.startsWith('/login');
+      location.pathname.startsWith('/portal') ||
+      location.pathname.startsWith('/login') ||
+      location.pathname.startsWith('/auth');
     const sec = findSectionByPath(location.pathname);
 
     if (location.pathname === '/') {
       document.title = 'CSE Department Portal — Learn. Innovate. Lead.';
-    } else if (location.pathname === '/login') {
+    } else if (location.pathname === '/login' || location.pathname.startsWith('/auth')) {
       document.title = 'Sign In · CSE Portal';
     } else if (location.pathname.startsWith('/portal')) {
       document.title = 'Workspace Dashboard · CSE Portal';
@@ -129,6 +140,8 @@ function RouteController({
   const {
     data: entries = [],
     isLoading,
+    isError,
+    error,
     refetch,
   } = useQuery<Entry[]>({
     queryKey: ['portal-entries', isAdminPortal ? 'admin' : 'public'],
@@ -143,12 +156,36 @@ function RouteController({
 
   return (
     <PublicLayout user={user} entries={entries}>
+      {isError && !entries.length ? (
+        <div
+          role="alert"
+          className="studio-card mx-auto my-8 max-w-xl border border-amber-500/40 bg-amber-500/10 p-6 text-sm text-ink"
+        >
+          <div className="font-bold text-amber-700 dark:text-amber-300">
+            Backend API or Database Temporarily Unavailable
+          </div>
+          <p className="mt-1.5 text-muted">
+            {error instanceof Error
+              ? error.message
+              : 'Unable to reach /api/v1 backend service.'}{' '}
+            Please verify the FastAPI backend and MongoDB service are running, then retry.
+          </p>
+          <button
+            type="button"
+            onClick={() => void refetch()}
+            className="studio-btn mt-4 inline-flex min-h-[44px] items-center bg-accent px-4 py-2 text-xs font-bold text-white transition hover:brightness-90 sm:min-h-[36px]"
+          >
+            Retry Connection
+          </button>
+        </div>
+      ) : null}
       {isLoading && !entries.length ? (
         <SkeletonGrid count={4} />
       ) : (
-        <Suspense fallback={<SkeletonGrid count={4} />}>
-          <Routes>
-            <Route path="/" element={<HomePage entries={entries} />} />
+        <div key={routeStageKey} className="route-stage">
+          <Suspense fallback={<SkeletonGrid count={4} />}>
+            <Routes location={location}>
+            <Route path="/" element={<HomePage entries={entries} user={user} />} />
             <Route path="/about" element={<AboutPage entries={entries} />} />
             <Route path="/hod-desk" element={<HodDeskPage entries={entries} />} />
             <Route path="/faculty" element={<FacultyPage entries={entries} />} />
@@ -164,7 +201,19 @@ function RouteController({
             <Route path="/notices" element={<NoticesPage entries={entries} />} />
             <Route path="/downloads" element={<DownloadsPage entries={entries} />} />
             <Route path="/contact" element={<ContactPage entries={entries} />} />
-            <Route path="/login" element={<LoginPage onLogin={onUserChange} />} />
+            <Route path="/auth" element={<AuthWorkspace onLogin={onUserChange} />} />
+            <Route path="/login" element={<Navigate to="/auth?mode=login" replace />} />
+            <Route path="/signup" element={<Navigate to="/auth?mode=signup" replace />} />
+            <Route path="/forgot-password" element={<Navigate to="/auth?mode=forgot" replace />} />
+            <Route
+              path="/reset-password"
+              element={
+                <Navigate
+                  to={`/auth${location.search ? `${location.search}&mode=reset` : '?mode=reset'}`}
+                  replace
+                />
+              }
+            />
             <Route
               path="/portal/*"
               element={
@@ -195,8 +244,9 @@ function RouteController({
                 </article>
               }
             />
-          </Routes>
-        </Suspense>
+            </Routes>
+          </Suspense>
+        </div>
       )}
     </PublicLayout>
   );

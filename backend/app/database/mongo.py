@@ -26,17 +26,120 @@ def init_db() -> None:
     client.admin.command('ping')
     ensure_storage_dirs()
 
-    # Auth & preferences
+    # Auth, Sessions & Security Collections
     db.users.create_index('username', unique=True)
     db.users.create_index('role')
     db.users.create_index([('role', 1), ('active', 1), ('username', 1)])
     db.users.create_index('full_name')
+    db.users.create_index('email_lower')
     db.users.create_index('enrollment_number')
     db.users.create_index('employee_id')
+    db.users.create_index('student_id')
+    db.users.create_index('status')
     db.sessions.create_index('expires', expireAfterSeconds=0)
     db.sessions.create_index('user_id')
     db.sessions.create_index('session_id', unique=True, sparse=True)
     db.user_preferences.create_index('username', unique=True)
+    db.email_verifications.create_index('expires_at', expireAfterSeconds=0)
+    db.email_verifications.create_index('token_hash', unique=True, sparse=True)
+    db.email_verifications.create_index([('identifier', 1), ('purpose', 1)])
+    db.password_reset_tokens.create_index('expires_at', expireAfterSeconds=0)
+    db.password_reset_tokens.create_index('token_hash', unique=True)
+    db.account_invitations.create_index('expires_at', expireAfterSeconds=0)
+    db.account_invitations.create_index('token_hash', unique=True)
+    db.account_invitations.create_index('email_lower')
+    db.authentication_attempts.create_index('created_at', expireAfterSeconds=2592000)
+    db.authentication_attempts.create_index([('identifier', 1), ('created_at', -1)])
+    db.mfa_recovery_codes.create_index([('user_id', 1), ('code_hash', 1)], unique=True)
+    db.trusted_devices.create_index('token_hash', unique=True)
+    db.trusted_devices.create_index([('user_id', 1), ('revoked', 1), ('expires_at', 1)])
+    db.trusted_devices.create_index('expires_at', expireAfterSeconds=604800)
+
+    # Academic Configuration, Student Master, Allocations & Promotion History
+    db.academic_years.create_index('year', unique=True)
+    db.semesters.create_index('number', unique=True)
+    db.divisions.create_index('code', unique=True)
+    db.student_master.create_index('student_id', unique=True)
+    db.student_master.create_index('enrollment_number', unique=True)
+    db.student_master.create_index('registered_email_lower')
+    db.student_master.create_index([('department', 1), ('academic_year', 1), ('current_semester', 1), ('division', 1)])
+    db.student_master.create_index([('department', 1), ('academic_year', 1), ('semester_num', 1), ('division', 1), ('roll_number', 1)])
+    db.student_enrollments.create_index([('student_id', 1), ('semester_num', 1), ('subject_code', 1)], unique=True)
+
+    # Migration-safe unique index on faculty_allocations supporting teaching_type & batch
+    alloc_idx_info = db.faculty_allocations.index_information()
+    legacy_alloc_idx = 'faculty_username_1_department_1_academic_year_1_semester_1_division_1_subject_code_1'
+    if legacy_alloc_idx in alloc_idx_info:
+        db.faculty_allocations.drop_index(legacy_alloc_idx)
+    db.faculty_allocations.create_index(
+        [
+            ('faculty_username', 1),
+            ('department', 1),
+            ('academic_year', 1),
+            ('semester', 1),
+            ('division', 1),
+            ('subject_code', 1),
+            ('teaching_type', 1),
+            ('batch', 1),
+        ],
+        unique=True,
+    )
+    db.faculty_allocations.create_index([('faculty_username', 1), ('status', 1)])
+    db.faculty_allocations.create_index('import_ref')
+
+    db.designations.create_index('name', unique=True)
+    db.import_batches.create_index('import_ref', unique=True)
+    db.import_batches.create_index([('department', 1), ('created_at', -1)])
+    db.import_batches.create_index('import_type')
+    db.class_coordinators.create_index(
+        [('department', 1), ('academic_year', 1), ('semester_num', 1), ('division', 1), ('coordinator_type', 1), ('batch', 1)],
+        unique=True,
+    )
+    db.semester_history.create_index([('student_id', 1), ('semester_num', 1), ('academic_year', 1)])
+    db.promotion_logs.create_index([('created_at', -1)])
+
+    # Seed default faculty designations if empty
+    for order_idx, d_name in enumerate(
+        ('Professor', 'Associate Professor', 'Assistant Professor', 'Lecturer', 'Visiting Faculty'),
+        start=1,
+    ):
+        db.designations.update_one(
+            {'name': d_name},
+            {'$setOnInsert': {'name': d_name, 'order': order_idx, 'active': True}},
+            upsert=True,
+        )
+
+    # Seed baseline academic metadata if empty (never overwrites existing records)
+    default_years = [
+        {'year': '2025-26', 'is_current': True, 'active': True},
+        {'year': '2026-27', 'is_current': False, 'active': True},
+    ]
+    for ay in default_years:
+        db.academic_years.update_one({'year': ay['year']}, {'$setOnInsert': ay}, upsert=True)
+
+    roman_map = {1: 'I', 2: 'II', 3: 'III', 4: 'IV', 5: 'V', 6: 'VI', 7: 'VII', 8: 'VIII'}
+    year_names = {1: 'First Year', 2: 'First Year', 3: 'Second Year', 4: 'Second Year', 5: 'Third Year', 6: 'Third Year', 7: 'Final Year', 8: 'Final Year'}
+    for num in range(1, 9):
+        db.semesters.update_one(
+            {'number': num},
+            {
+                '$setOnInsert': {
+                    'number': num,
+                    'name': f'Semester {roman_map[num]}',
+                    'label': f'Semester {num} ({roman_map[num]})',
+                    'year_of_study': year_names[num],
+                    'active': True,
+                }
+            },
+            upsert=True,
+        )
+
+    for code in ('A', 'B'):
+        db.divisions.update_one(
+            {'code': code},
+            {'$setOnInsert': {'code': code, 'batches': [f'{code}1', f'{code}2', f'{code}3'], 'active': True}},
+            upsert=True,
+        )
 
     # Integrations (Encrypted API Keys)
     db.integration_keys.create_index('provider_id', unique=True)
@@ -84,6 +187,7 @@ def init_db() -> None:
 
     # System, Themes & Audit
     db.themes.create_index('slug', unique=True)
+    db.system_settings_history.create_index([('version', -1)], unique=True)
     db.audit_logs.create_index([('created_at', -1)])
     db.audit_logs.create_index('actor')
 

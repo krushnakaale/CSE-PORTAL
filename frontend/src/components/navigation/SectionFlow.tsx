@@ -13,13 +13,13 @@ export function SectionFlow({ currentName }: { currentName: string }) {
   return (
     <div
       aria-label="Page navigation"
-      className="studio-card mt-12 flex flex-wrap items-center justify-between gap-4 border border-line bg-surface px-5 py-4 shadow-sm sm:px-6 sm:py-5"
+      className="studio-card mt-5 flex flex-wrap items-center justify-between gap-2.5 border border-line bg-surface px-3.5 py-2.5 shadow-xs sm:mt-8 sm:px-5 sm:py-3.5"
     >
       <div>
         {prevItem ? (
           <Link
             to={prevItem.path}
-            className="studio-btn inline-flex items-center border border-line bg-bg px-4 py-2 text-xs font-semibold text-ink transition hover:border-accent-text hover:text-accent-text"
+            className="studio-btn inline-flex min-h-[44px] items-center border border-line bg-bg px-3.5 py-2 text-xs font-semibold text-ink transition hover:border-accent-text hover:text-accent-text"
           >
             ← {prevItem.name}
           </Link>
@@ -37,7 +37,7 @@ export function SectionFlow({ currentName }: { currentName: string }) {
       <div>
         <Link
           to={nextItem.path}
-          className="studio-btn inline-flex items-center bg-accent px-4 py-2 text-xs font-bold text-white transition hover:brightness-90"
+          className="studio-btn inline-flex min-h-[44px] items-center bg-accent px-3.5 py-2 text-xs font-bold text-white transition hover:brightness-90"
         >
           {nextItem.name === 'Home' ? 'Back to Home ↺' : `Next: ${nextItem.name} →`}
         </Link>

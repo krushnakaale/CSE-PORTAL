@@ -64,6 +64,12 @@ def test_health_and_origin_guard():
     assert res.status_code == 200
     assert res.json()['engine'] == 'mongodb'
 
+    stats = c.get('/api/v1/public/department-stats')
+    assert stats.status_code == 200
+    sjson = stats.json()
+    assert {'faculty_count', 'courses_count', 'labs_count', 'projects_count', 'published_total'} <= set(sjson.keys())
+    assert sjson['faculty_count'] >= 1
+
     bad = c.post(
         '/api/v1/enquiries',
         json={'name': 'A B', 'email': 'a@b.com', 'topic': 'Help', 'message': 'Hello world test message'},

@@ -1578,17 +1578,28 @@ Based on the current repository implementation:
 - Enterprise Admin User Directory (`Users & Roles -> User Directory`): single-line Compact User Strips (`>= 56px` height, `16px` horizontal padding, `36px` avatars, aligned columns) with portal-rendered Contextual Action Menu (`256px` width desktop popover with auto viewport positioning and keyboard navigation; accessible bottom sheet on mobile), MongoDB-backed server-side search/filter/pagination (`/api/v1/admin/users/directory`), Admin user session revocation (`/api/v1/admin/users/{username}/sessions`), and user activity history (`/api/v1/admin/users/{username}/activity`), preserving current-account self-protection and confirmation dialogs.
 - Secure Integration & API Key Manager (`Settings -> Integrations -> API Keys`): AES-256-GCM credential encryption bound with AAD (`API_KEYS_MASTER_KEY` outside MongoDB, failing securely when unset), masked readout only, rotation, rollback, disable/delete, environment-managed read-only entries, audit history, and SSRF-safe allowlisted test endpoints.
 - Structured Academic Suite (`/api/v1/subjects`, `/attendance` unique-indexed percentage calculation, `/timetable` conflict validation, `/assignments` & graded `/submissions`, `/results` draft/published isolation) alongside CMS revisions, media uploads, notifications, feedback, enquiries, and analytics charts.
-- Automated backend integration suite (`backend/tests/test_api.py`), public route & 6-theme Chromium Playwright suite (`backend/tests/test_e2e_browser.py`), and authenticated Admin User Directory Playwright suite (`backend/tests/test_admin_directory_e2e.py`).
+- Automated backend integration suite (`backend/tests/test_api.py`), public route & 6-theme Chromium Playwright suite (`backend/tests/test_e2e_browser.py`), authenticated Admin User Directory Playwright suite (`backend/tests/test_admin_directory_e2e.py`), and unified auth/MFA/academic governance suite (`backend/tests/test_unified_auth_academic_security.py`).
+- P0 Local Development Launcher & API Diagnostics (`start-cse-portal.bat`, `backend/scripts/check_env_and_db.py`, `backend/app/database/diagnostics.py`, `backend/app/api/v1/health.py`): Resolved Vite proxy `ECONNREFUSED 127.0.0.1:8000` race condition caused by starting Vite before FastAPI, blocking backend launch on interactive `setup_db.py`, and missing preflight validation/port checks. Added sanitized MongoDB error classification (`invalid_credentials`, `insufficient_permissions`, `dns_error`, `network_unreachable`) and Vercel `/api/*` -> `https://cse-portal-tbt5.onrender.com/api/*` rewrite configs (`vercel.json`, `frontend/vercel.json`).
+- Unified Authentication & Security (`frontend/src/pages/auth/AuthWorkspace.tsx`, `backend/app/api/v1/auth.py`, `backend/app/dependencies/auth.py`, `backend/app/security/totp.py`, `backend/app/security/email_service.py`): Single `/auth` workspace supporting Sign In, Verified Student Signup, Forgot/Reset Password (15-min hashed single-use token), Email/OTP Verification (10-min TTL, attempt limit, cooldown, atomic consumption), TOTP MFA enrollment/challenge + hashed single-use recovery codes, single-use Admin/HOD/Faculty invitations, idle + absolute session timeouts, session rotation, last-active-admin protection, CSP + HSTS headers, and profile security extensions (`ProfileWorkspace.tsx`).
+- Semester-Based Academic Management & Security Center (`backend/app/api/v1/academics_admin.py`, `backend/app/api/v1/academic.py`, `frontend/src/pages/dashboard/AcademicGovernancePanel.tsx`, `SecurityCenter.tsx`): Added MongoDB collections (`student_master`, `academic_years`, `semesters`, `divisions`, `student_enrollments`, `faculty_allocations`, `semester_history`, `promotion_logs`, `email_verifications`, `password_reset_tokens`, `account_invitations`, `authentication_attempts`, `mfa_recovery_codes`), native `.csv`/`.xlsx` import preview & commit, HOD student approval queue, faculty allocation enforcement, student semester/enrollment isolation, preview + reauth-gated semester promotion engine with history preservation, and Admin Security Center.
+- Demo Seeder (`backend/seed_demo_data.py`): Idempotent non-destructive TGPCET demonstration generator with `--dry-run`, `--confirm-atlas`, `student_master` (`TBCS25001`-`TBCS25065` including 5 unclaimed signup candidates), Argon2id hashing via env/getpass, and synthetic `@example.com` records.
+- Student Signup & OTP Bug Fixes: Resolved signup failures when `student_master` was unpopulated or initial OTP email dispatch failed (`pending_verification` retry support without `409` lockout, zero cooldown on failed send, OTP invalidation only after confirmed resend delivery, `SMTP_FROM` / sender diagnostics, `/admin/integrations/email/status` and `/admin/integrations/email/test`, plus masked recipient email, expiration countdown, paste support, and retry state in `AuthWorkspace.tsx`).
+- Centralized Admin System Configuration Manager (`backend/app/core/runtime_config.py`, `backend/app/api/v1/system_settings.py`, `frontend/src/pages/dashboard/SystemSettingsPanel.tsx`, `IntegrationsManager.tsx`): Strict allowlisted runtime configuration (`gmail_smtp`, `custom_smtp`, `resend_email`, `sendgrid_email`, OTP TTL/cooldown/attempts, reset TTL, session TTL/idle timeout, student registration & approval toggles, MFA policies) stored in `db.system_settings` with `smtp_password_enc` AES-256-GCM encryption, SSRF host validation, recent password + MFA clearance enforcement, live application without restarts, `system_settings_history` version rollback, and read-only infrastructure health visibility.
+- Trusted Device Authentication & Periodic Verification (`backend/app/security/trusted_devices.py`, `db.trusted_devices`): Role-based trusted device verification windows (Admin/HOD 15 days; Faculty/Student 30 days) paired with mandatory OTP on initial signup, mandatory Admin/HOD TOTP MFA enforcement, explicit device trust revocation across sessions, and zero relaxation on sensitive operations.
+- Compact Content Architecture & Mobile-Only Option C Footer (`frontend/src/components/navigation/Footer.tsx`, `HomePage.tsx`, `AcademicPages.tsx`, `CampusPages.tsx`, `DepartmentPages.tsx`, `PortalDashboard.tsx`, `AcademicModule.tsx`): Progressive disclosure tabs/accordions/strips, `>= 44px` mobile touch targets across controls, desktop/tablet (`>= 768px`) footer preserved unchanged, and mobile (`< 768px`) ultra-thin 57px footer retaining visible `Developed by Krushna Kale` portfolio link (`https://krushnakaale.vercel.app`), GitHub shortcut, and compact overflow menu.
+- Centralized Bulk Registration & Academic Management System (`backend/app/services/bulk_import_engine.py`, `backend/app/api/v1/bulk_management.py`, `frontend/src/components/dashboard/BulkManagementCenter.tsx`, `AcademicGovernancePanel.tsx`, `ProfileWorkspace.tsx`): Shared import/export engine supporting Semesters 3–8 only (auto-derived academic year, Semesters 1–2 excluded from active registration/allocation workflows), smart `.xlsx`/`.csv` templates with Excel dropdowns + leading-zero `@` text cells + zip-bomb and formula-injection guards, 4-step Bulk Wizard (Students, Faculty, Teaching Allocations), first-login email OTP activation (`pending_activation` -> `active` with Argon2id passphrase setup), self-profile optional fields with `extra='forbid'` protecting institutional fields + name correction requests, allocation-based RBAC (`allocation_scoped`) across `academic.py` & `users.py`, Faculty Directory + timetable workload hours + Coordinator assignment + roll allocation/division transfer, and Admin-only reauthenticated safe rollback (`db.import_batches`, `db.class_coordinators`, `db.designations`).
+- Ultra-Compact Homepage, CSE Hologram & Smooth Motion System (`frontend/src/pages/public/HomePage.tsx`, `frontend/src/components/home/CseHologram.tsx`, `AnimatedStatNumber.tsx`, `frontend/src/style.css`, `PublicLayout.tsx`, `main.tsx`, `backend/app/api/v1/content.py`): Inline theme-aware SVG CSE processor hologram (`IntersectionObserver` off-screen pause) integrated cleanly beside department identity, live MongoDB `/api/v1/public/department-stats` strip (`650ms` easeOutCubic count-up honoring `prefers-reduced-motion`), bento compact quick access + tabbed Updates & Overview, and GPU-composited route/tab/hero motion tokens.
+- About Page — Department Investigation Workspace Redesign (`frontend/src/pages/public/DepartmentPages.tsx`, `PublicSectionShell.tsx`, `CseHologram.tsx`, `style.css`, `UiPrimitives.tsx`): Desktop 25%/75% two-column workspace (`gap-4`, adaptive `224px` index on `768px–1023px` tablet, compact `<select>` record selector below `768px`) replacing horizontal Charter tabs and removing `SectionFlow` on `/about` only; animated keyboard-accessible left Department Index (`01 — Department Identity`, `02 — Vision & Mission`, `03 — Department Milestones`, `04 — Program Educational Objectives`, plus additional published `About` CMS entries); stable Investigation Window header with `270ms` crossfade/`5px` slide transition (`.investigation-stage`), distinct record designs, integrated identity metadata + compact `<CseHologram compact />`, `>= 44px` mobile touch targets, and full Light/Dark theme token support.
 
-Latest base reference commit before feature upgrade:
-0867ced1c88173f786ba70efa576d96718498288
+Latest base HEAD commit before recent local changes:
+3e88abb
 
 ## Remaining Production Hardening Work
 
 - External HTTPS / reverse proxy TLS termination and `COOKIE_SECURE=true` in production deployment.
-- Authenticated MongoDB user credentials and automated database backup/restore cron/runbook.
-- Full-portal authenticated Playwright E2E coverage across Student/Faculty/HOD grading & submission flows in CI alongside public route and Admin User Directory E2E suites.
-- External Lighthouse/WCAG audit measurements in production environment.
+- Configure transactional email provider credentials (`RESEND_API_KEY` or `SENDGRID_API_KEY` or `SMTP_*`) and `API_KEYS_MASTER_KEY` on Render, plus Render-to-MongoDB Atlas IP allowlist / connectivity verification.
+- Migrate local storage (`storage/public`) to durable object storage (S3/R2) for production persistence on ephemeral hosts.
+- Enforce `REQUIRE_PRIVILEGED_MFA=true` once existing Admin/HOD accounts complete initial authenticator enrollment.
 - Legacy `db.academic` text logs remain alongside structured collections for backward compatibility.
 
 Do not describe planned features as completed features.
@@ -1681,6 +1692,55 @@ CSE-PORTAL may be considered release-ready only when:
 - No critical unresolved defects remain.
 - Deployment documentation is complete.
 - Institutional data handling requirements are satisfied.
+
+# 40. RECENT MILESTONES & VERIFICATION LOG
+
+## Implemented Upgrades (Post-Commit `3e88abb`)
+
+1. **Trusted Device Authentication & Periodic Verification (`backend/app/security/trusted_devices.py`):**
+   - Separate email verification vs. per-device trust stored hashed in `db.trusted_devices`.
+   - Role-based verification windows (Admin/HOD: 15 days; Faculty/Student: 30 days) with mandatory TOTP MFA retained on Admin/HOD accounts and sensitive re-authentication gates.
+2. **Compact Content Architecture & Mobile-Only Option C Footer:**
+   - Replaced vertical mobile sprawl with tabbed containers, expandable sections, `>= 44px` mobile touch controls, and responsive grids.
+   - Desktop/tablet footer (`>= 768px`) preserved unchanged; mobile footer (`< 768px`, `57px` height) renders copyright, visible `Developed by Krushna Kale` link (`https://krushnakaale.vercel.app`), GitHub shortcut, and compact overflow menu.
+3. **Centralized Bulk Registration & Academic Management System:**
+   - Active registration and faculty allocation scoped strictly to Semesters 3–8 (Semesters 1–2 excluded, academic year auto-derived from semester).
+   - Shared import/export engine (`backend/app/services/bulk_import_engine.py`, `backend/app/api/v1/bulk_management.py`) supporting `.xlsx` (with data-validation dropdowns and leading-zero `@` text formatting) and `.csv`, guarded against zip bombs (`> 25 MB`) and formula injection.
+   - 4-step Bulk Management Center (`frontend/src/components/dashboard/BulkManagementCenter.tsx`): template download, preview & validation error CSV export, commit & pending activation email reminder, Faculty Directory + timetable workload hours + Coordinator assignment + designation management, roll allocation & reauth division transfer, and Admin reauth+TOTP safe rollback.
+   - First-login OTP activation (`/auth/activate/send-otp`, `/auth/activate/complete` in `backend/app/api/v1/auth.py` and `AuthWorkspace.tsx`), self-profile extensions with `extra='forbid'` protecting institutional fields + name correction requests (`ProfileWorkspace.tsx`, `backend/app/api/v1/users.py`), and `allocation_scoped` RBAC across `backend/app/api/v1/academic.py` and `users.py`.
+4. **Ultra-Compact Homepage, CSE Hologram & Motion System:**
+   - Preserved inline SVG CSE Hologram (`frontend/src/components/home/CseHologram.tsx`) with dual CW/CCW orbital rings (`26s`/`20s`) and off-screen `IntersectionObserver` animation pause.
+   - Live MongoDB department metrics endpoint (`GET /api/v1/public/department-stats` in `backend/app/api/v1/content.py`) paired with `AnimatedStatNumber` (`650ms` easeOutCubic, instant fallback under `prefers-reduced-motion`).
+   - Redesigned `frontend/src/pages/public/HomePage.tsx` with bento quick-access strip, tabbed `Department Updates` / `Department Overview`, and GPU-composited transitions (`frontend/src/style.css`, `PublicLayout.tsx`, `main.tsx`).
+5. **About Page — Department Investigation Workspace Redesign:**
+   - Redesigned `/about` inside `frontend/src/pages/public/DepartmentPages.tsx` into a two-column investigation workspace (`25% / 75%` at `lg+`, adaptive `224px` index on `768–1023px` tablet, compact `<select>` record selector `< 768px`) with `hideSectionFlow` and `compactHeader` flags in `PublicSectionShell.tsx` removing the bottom Previous/Next strip on `/about` only.
+   - Keyboard-navigable Department Index (`ArrowUp/ArrowDown/Home/End`, `54px` rows, animated active accent indicator) covering `01 — Department Identity`, `02 — Vision & Mission`, `03 — Department Milestones`, `04 — Program Educational Objectives`, plus any additional published `About` CMS entries dynamically.
+   - Distinct record views (compact Identity profile + embedded `CseHologram compact` + integrated 6-field metadata grid; 2-column Vision/Mission editorial blocks; chronological vertical Milestones timeline; numbered PEO records) behind a stable Investigation Window header with `270ms` / `5px` GPU transition (`.investigation-stage` in `frontend/src/style.css`).
+
+## Dependencies & Database Indexes
+
+- Added `openpyxl>=3.1,<4` in `backend/requirements.txt` for smart multi-sheet `.xlsx` generation/parsing.
+- MongoDB collections/indexes added or migrated in `backend/app/database/mongo.py`: `db.trusted_devices`, `db.designations`, `db.import_batches`, `db.class_coordinators`, plus migration-safe composite unique index on `db.faculty_allocations` supporting `teaching_type` and `batch`.
+
+## Verified Commands & Actual Results
+
+- **TypeScript Check (`.\frontend\node_modules\.bin\tsc.cmd -p frontend\tsconfig.json --noEmit`):** Exited `0`.
+- **Frontend Production Build (`npm --prefix frontend run build`):** `tsc --noEmit && vite build` exited `0` (2,993 modules transformed in `8.95s`).
+- **Full Backend & Browser Playwright Test Suite (`.\backend\.venv\Scripts\pytest.exe backend\tests\ -v`):** **29 passed, 0 failed, 0 skipped** (`1 warning` from Starlette `TestClient` httpx deprecation) in `108.73s` (includes `test_about_investigation_workspace_responsive_and_accessible` and `test_homepage_compact_hologram_stats_and_motion`).
+- **Measured Homepage & UX Metrics (Headless Chromium across 18 viewports `320px..3840px`):**
+  - `375px` mobile homepage height: `2409px` (3.01x) -> **`1190px` (1.49x)** (`-50.6%`), hero `530px` -> **`159px`**, stats `205px` -> **`52px`**, mobile footer **`57px`**.
+  - `1280px` desktop homepage height: `2054px` (2.57x) -> **`1368px` (1.71x)** (`-33.4%`), hero `280px` -> **`194px`**, stats `209px` -> **`56px`**, desktop footer **`382px`** (preserved).
+  - Horizontal overflow: `0px` across all 18 widths, portrait/landscape orientations (`375x812`, `812x375`, `844x390`), and continuous resizing; `tinyTouchTargets = 0`; `clippedElements = 0`; `hologramVisible = true`; all 6 themes (light & dark) and `prefers-reduced-motion` opacity verified (`1`).
+- **Measured About Investigation Workspace Metrics (Headless Chromium across `320..3840px` + `812x375`):**
+  - `375px` mobile `/about` height: `995px` -> **`965px` (`1.21x`)** with integrated CSE hologram, full overview prose, 6 metadata cards, mobile record selector, `tinyTouchTargets = 0`, `clippedElements = 0`, and mobile Option C footer preserved at **`57px`**.
+  - `1280px` desktop `/about` height: `1136px` -> **`1058px` (`1.32x`)** with exact `25% / 75%` split (`288px / 864px`), `SectionFlow` removed (`hasSectionFlow = false`), desktop footer preserved at **`382px`**.
+  - `0px` horizontal overflow, `0` tiny touch targets, `0` clipped elements, `hologramVisible = true`, all 6 themes Light/Dark verified, keyboard record switching + rapid switches verified, and `reducedMotionOpacity = 1`.
+
+## Local Startup & Working Tree Status
+
+- Launch backend + frontend cleanly on Windows via `start-cse-portal.bat` (`127.0.0.1:8000` FastAPI `--reload` and `127.0.0.1:5173` Vite HMR proxy).
+- Production deployment still requires configuring TLS (`COOKIE_SECURE=true`), transactional email credentials or API keys (`RESEND_API_KEY` / `SENDGRID_API_KEY` / SMTP), `API_KEYS_MASTER_KEY`, `REQUIRE_PRIVILEGED_MFA`, and durable object storage for uploaded public media.
+- All changes remain uncommitted in the local workspace per verification workflow (no automatic push/deploy executed).
 
 ---
 

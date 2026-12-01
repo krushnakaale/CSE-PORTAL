@@ -1,299 +1,518 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, ArrowUpRight, Calendar, FileText, FolderGit2, Quote } from 'lucide-react';
-import { Entry } from '../../types';
-import { SECTION_DEFS } from '../../routes/sections';
-import { SectionFlow } from '../../components/navigation/SectionFlow';
+import { useQuery } from '@tanstack/react-query';
+import {
+  ArrowRight,
+  ArrowUpRight,
+  Award,
+  Bell,
+  BookOpen,
+  Briefcase,
+  Calendar,
+  Cpu,
+  Download,
+  FileText,
+  FlaskConical,
+  FolderGit2,
+  Mail,
+  MoreHorizontal,
+  Quote,
+  Users,
+} from 'lucide-react';
+import { api } from '../../services/api';
+import { DepartmentStats, Entry, User } from '../../types';
+import { CompactTabs } from '../../components/ui/UiPrimitives';
+import { CseHologram } from '../../components/home/CseHologram';
+import { AnimatedStatNumber } from '../../components/home/AnimatedStatNumber';
+import { parseAboutVisionMission } from '../../utils/contentParsers';
 
-export function HomePage({ entries }: { entries: Entry[] }) {
-  const [groupFilter, setGroupFilter] = useState<string>('All');
-  const publishedEntries = entries.filter((e) => e.published);
-  const countFor = (cat: string) => publishedEntries.filter((e) => e.category === cat).length;
+const DESKTOP_SHORTCUTS = [
+  { label: 'Academics', to: '/academics', icon: BookOpen },
+  { label: 'Faculty', to: '/faculty', icon: Users },
+  { label: 'Projects', to: '/projects', icon: FolderGit2 },
+  { label: 'Research', to: '/research', icon: FlaskConical },
+  { label: 'Placements', to: '/placements', icon: Briefcase },
+  { label: 'Downloads', to: '/downloads', icon: Download },
+  { label: 'Notices', to: '/notices', icon: FileText },
+  { label: 'Contact', to: '/contact', icon: Mail },
+];
 
-  const latestNotices = publishedEntries.filter((e) => e.category === 'Notices').slice(0, 5);
-  const upcomingEvents = publishedEntries.filter((e) => e.category === 'Events').slice(0, 3);
-  const featuredProjects = publishedEntries.filter((e) => e.category === 'Projects').slice(0, 2);
-  const hodEntry = publishedEntries.find((e) => e.category === 'HOD Desk');
+const PROJECT_THUMBS = [
+  '/showcase/project-neuronav.svg',
+  '/showcase/project-medvault.svg',
+  '/showcase/project-devmentor.svg',
+  '/showcase/project-energy.svg',
+];
 
-  const groups = ['All', 'Department', 'Academics', 'Campus', 'Career', 'Updates', 'Resources'];
-  const visibleSections =
-    groupFilter === 'All' ? SECTION_DEFS : SECTION_DEFS.filter((s) => s.group === groupFilter);
+function formatCompactDate(iso?: string): string {
+  if (!iso) return 'Published';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return 'Published';
+  return d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short' });
+}
+
+export function HomePage({ entries, user = null }: { entries: Entry[]; user?: User | null }) {
+  const [updatesTab, setUpdatesTab] = useState<'notices' | 'events' | 'achievements'>('notices');
+  const [overviewTab, setOverviewTab] = useState<'about' | 'vision' | 'mission' | 'hod'>('about');
+  const [moreOpen, setMoreOpen] = useState(false);
+
+  const { data: liveStats } = useQuery<DepartmentStats>({
+    queryKey: ['public-department-stats'],
+    queryFn: () => api<DepartmentStats>('public/department-stats'),
+    staleTime: 60_000,
+  });
+
+  const publishedEntries = useMemo(() => entries.filter((e) => e.published), [entries]);
+  const byCategory = useMemo(() => {
+    const map: Record<string, Entry[]> = {};
+    for (const item of publishedEntries) {
+      (map[item.category] ||= []).push(item);
+    }
+    return map;
+  }, [publishedEntries]);
+
+  const notices = (byCategory.Notices || []).slice(0, 3);
+  const events = (byCategory.Events || []).slice(0, 3);
+  const achievements = (byCategory.Achievements || []).slice(0, 3);
+  const projects = (byCategory.Projects || []).slice(0, 3);
+  const researchCount = (byCategory.Research || []).length;
+  const placementCount = (byCategory.Placements || []).length;
+
+  const urgentNotice = useMemo(
+    () =>
+      (byCategory.Notices || []).find((n) =>
+        /urgent|deadline|exam|important|schedule/i.test(`${n.title} ${n.body}`)
+      ) || notices[0],
+    [byCategory.Notices, notices]
+  );
+
+  const aboutRows = byCategory.About || [];
+  const vmEntry = aboutRows.find((e) => {
+    const parsed = parseAboutVisionMission(e.body);
+    return Boolean(parsed.vision || parsed.mission);
+  });
+  const vm = vmEntry ? parseAboutVisionMission(vmEntry.body) : { vision: '', mission: '' };
+  const aboutSummary =
+    aboutRows.find((e) => e.id !== vmEntry?.id)?.body ||
+    vmEntry?.body ||
+    'TGPCET Computer Science & Engineering blends algorithmic rigor with AI systems, cloud engineering, and industry-aligned laboratories.';
+  const hodEntry = (byCategory['HOD Desk'] || [])[0];
+
+  // Genuine MongoDB counts (never hardcoded fallbacks)
+  const statItems = [
+    {
+      label: 'Faculty',
+      value: liveStats?.faculty_count ?? (byCategory.Faculty || []).length,
+      icon: Users,
+      to: '/faculty',
+    },
+    {
+      label: 'Courses',
+      value: liveStats?.courses_count ?? (byCategory.Academics || []).length,
+      icon: BookOpen,
+      to: '/academics',
+    },
+    {
+      label: 'Labs',
+      value: liveStats?.labs_count ?? (byCategory.Infrastructure || []).length,
+      icon: Cpu,
+      to: '/infrastructure',
+    },
+    {
+      label: 'Projects',
+      value: liveStats?.projects_count ?? (byCategory.Projects || []).length,
+      icon: FolderGit2,
+      to: '/projects',
+    },
+  ];
+
+  const portalTarget = user ? '/portal' : '/auth?mode=login';
+  const portalLabel = user ? `${String(user.role).toUpperCase()} Workspace` : 'Portal Workspace';
+
+  const urgentNoticeId = urgentNotice?.id;
+  const activeUpdates =
+    updatesTab === 'notices' ? notices : updatesTab === 'events' ? events : achievements;
+  const updatesViewAllPath =
+    updatesTab === 'notices' ? '/notices' : updatesTab === 'events' ? '/events' : '/achievements';
+  const overviewReadMorePath = overviewTab === 'hod' ? '/hod-desk' : '/about';
 
   return (
-    <div className="flex flex-col gap-14">
-      {/* 1. Editorial Departmental Masthead */}
-      <section className="grid grid-cols-1 items-end gap-10 border-b border-line pb-12 lg:grid-cols-[1.35fr_0.85fr]">
-        <div>
-          <p className="font-mono text-xs font-bold uppercase tracking-widest text-accent-text">
-            Department of Computer Science &amp; Engineering
-          </p>
-          <h1 className="mt-3 text-4xl font-black leading-[1.04] tracking-tight text-ink sm:text-6xl lg:text-[64px]">
-            Engineering Ideas Into{' '}
-            <span className="text-accent-text">Intelligent Systems.</span>
-          </h1>
-          <p className="mt-5 max-w-2xl text-base leading-relaxed text-muted sm:text-lg">
-            Where rigorous theoretical computing meets distributed cloud architecture, applied AI research,
-            and transparent academic administration.
-          </p>
-
-          <div className="mt-7 flex flex-wrap gap-3">
-            <Link
-              to="/academics"
-              className="studio-btn inline-flex items-center gap-1.5 bg-accent px-5 py-3 text-sm font-bold text-white transition hover:brightness-90"
-            >
-              Curriculum &amp; Academics <ArrowUpRight className="h-4 w-4" />
-            </Link>
-            <Link
-              to="/projects"
-              className="studio-btn inline-flex items-center border border-line bg-surface px-5 py-3 text-sm font-semibold text-ink transition hover:border-accent-text hover:text-accent-text"
-            >
-              Student Capstones
-            </Link>
-            <Link
-              to="/portal"
-              className="studio-btn inline-flex items-center border border-line bg-surface px-5 py-3 text-sm font-semibold text-ink transition hover:border-accent-text hover:text-accent-text"
-            >
-              Member Workspace →
-            </Link>
-          </div>
-        </div>
-
-        {/* Live Published Quick Ledger */}
-        <aside aria-label="Department snapshot" className="border-t border-line pt-6 lg:border-t-0 lg:border-l lg:pl-10 lg:pt-0">
-          <div className="mb-4 flex items-center justify-between">
-            <span className="font-mono text-[11px] font-bold uppercase tracking-widest text-muted">
-              LIVE REPOSITORY INDEX
-            </span>
-            <span className="font-mono text-xs font-bold text-accent-text">
-              {publishedEntries.length} published items
-            </span>
-          </div>
-          <div className="divide-y divide-line border-y border-line">
-            {[
-              { label: 'Faculty Directory', to: '/faculty', cat: 'Faculty' },
-              { label: 'Academic Resources', to: '/academics', cat: 'Academics' },
-              { label: 'Official Notices', to: '/notices', cat: 'Notices' },
-              { label: 'Workshops & Events', to: '/events', cat: 'Events' },
-            ].map((row) => (
-              <Link
-                key={row.cat}
-                to={row.to}
-                className="group flex items-center justify-between py-3 text-sm transition-colors hover:text-accent-text"
-              >
-                <span className="font-semibold text-ink group-hover:text-accent-text">{row.label}</span>
-                <span className="inline-flex items-center gap-2 font-mono text-xs text-muted">
-                  <span>{countFor(row.cat)} entries</span>
-                  <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
-                </span>
-              </Link>
-            ))}
-          </div>
-        </aside>
-      </section>
-
-      {/* 2. Three Editorial Focus Streams */}
-      <section aria-label="Department pillars" className="grid grid-cols-1 gap-8 md:grid-cols-3">
-        {[
-          {
-            no: '01',
-            title: 'Curriculum & Compute Labs',
-            body: 'Structured B.Tech, M.Tech, and Ph.D. tracks backed by GPU compute clusters, networking sandboxes, and IoT laboratories.',
-            to: '/infrastructure',
-            cta: 'Inspect Facilities',
-          },
-          {
-            no: '02',
-            title: 'Research & Publications',
-            body: 'Faculty-mentored exploration across Explainable AI, Zero-Trust Security, Edge Computing, and Compiler Engineering.',
-            to: '/research',
-            cta: 'Explore Research',
-          },
-          {
-            no: '03',
-            title: 'Placements & Industry Readiness',
-            body: 'Cohort internships, technical placement drives, mock interviews, and weekly competitive programming sprints.',
-            to: '/placements',
-            cta: 'View Placements',
-          },
-        ].map((p) => (
-          <div key={p.no} className="flex flex-col border-t-2 border-accent pt-4">
-            <span className="font-mono text-xs font-bold text-accent-text">TRACK // {p.no}</span>
-            <h2 className="mt-2 text-xl font-bold text-ink">{p.title}</h2>
-            <p className="mt-2 flex-1 text-sm leading-relaxed text-muted">{p.body}</p>
-            <Link to={p.to} className="mt-4 inline-flex items-center gap-1 text-xs font-bold text-accent-text hover:underline">
-              {p.cta} <ArrowUpRight className="h-3.5 w-3.5" />
-            </Link>
-          </div>
-        ))}
-      </section>
-
-      {/* 3. Live Notices Ledger + Upcoming Events Agenda */}
-      <section className="grid grid-cols-1 gap-10 lg:grid-cols-[1.2fr_1fr]">
-        <div>
-          <div className="mb-4 flex items-baseline justify-between border-b border-line pb-3">
-            <div className="flex items-center gap-2">
-              <FileText className="h-4 w-4 text-accent-text" />
-              <h2 className="text-xl font-bold text-ink">Notice Board</h2>
-            </div>
-            <Link to="/notices" className="text-xs font-bold text-accent-text hover:underline">
-              Full notice ledger ↗
-            </Link>
-          </div>
-          <div className="divide-y divide-line border-b border-line">
-            {latestNotices.map((n) => (
-              <Link
-                key={n.id}
-                to="/notices"
-                className="group flex flex-col gap-1 py-3.5 transition-colors sm:flex-row sm:items-baseline sm:gap-4"
-              >
-                <span className="shrink-0 font-mono text-xs font-bold text-accent-text">
-                  #{String(n.id).padStart(3, '0')}
-                </span>
-                <div className="min-w-0 flex-1">
-                  <h3 className="truncate text-sm font-bold text-ink group-hover:text-accent-text">
-                    {n.title}
-                  </h3>
-                  <p className="mt-0.5 line-clamp-1 text-xs text-muted">{n.body}</p>
-                </div>
-              </Link>
-            ))}
-            {!latestNotices.length && (
-              <p className="py-6 text-sm text-muted">No published notices at this time.</p>
-            )}
-          </div>
-        </div>
-
-        <div>
-          <div className="mb-4 flex items-baseline justify-between border-b border-line pb-3">
-            <div className="flex items-center gap-2">
-              <Calendar className="h-4 w-4 text-accent-text" />
-              <h2 className="text-xl font-bold text-ink">Upcoming Events</h2>
-            </div>
-            <Link to="/events" className="text-xs font-bold text-accent-text hover:underline">
-              Event calendar ↗
-            </Link>
-          </div>
-          <div className="flex flex-col gap-3">
-            {upcomingEvents.map((ev) => (
-              <Link
-                key={ev.id}
-                to="/events"
-                className="studio-card block border border-line bg-surface p-4 shadow-xs transition hover:border-accent-text"
-              >
-                <div className="flex items-center justify-between text-[11px] font-mono font-bold text-accent-text">
-                  <span>EVENT // #{String(ev.id).padStart(3, '0')}</span>
-                  <span>OPEN ↗</span>
-                </div>
-                <h3 className="mt-1 text-sm font-bold text-ink">{ev.title}</h3>
-                <p className="mt-1 line-clamp-2 text-xs text-muted">{ev.body}</p>
-              </Link>
-            ))}
-            {!upcomingEvents.length && (
-              <p className="py-6 text-sm text-muted">No upcoming events published yet.</p>
-            )}
-          </div>
-        </div>
-      </section>
-
-      {/* 4. Featured Student Projects & Leadership Quote */}
-      <section className="grid grid-cols-1 gap-8 border-y border-line py-10 lg:grid-cols-[1.15fr_1fr]">
-        <div>
-          <div className="mb-4 flex items-baseline justify-between">
-            <div className="flex items-center gap-2">
-              <FolderGit2 className="h-4 w-4 text-accent-text" />
-              <h2 className="text-xl font-bold text-ink">Featured Student Capstones</h2>
-            </div>
-            <Link to="/projects" className="text-xs font-bold text-accent-text hover:underline">
-              All projects ↗
-            </Link>
-          </div>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            {featuredProjects.map((proj) => (
-              <Link
-                key={proj.id}
-                to={`/projects/${proj.id}`}
-                className="studio-card flex flex-col justify-between border border-line bg-surface p-4 shadow-xs transition hover:border-accent-text"
-              >
-                <div>
-                  <span className="font-mono text-[11px] font-bold text-accent-text">
-                    CAPSTONE #{proj.id}
-                  </span>
-                  <h3 className="mt-1 text-sm font-bold text-ink">{proj.title}</h3>
-                  <p className="mt-1.5 line-clamp-3 text-xs leading-relaxed text-muted">
-                    {proj.body}
-                  </p>
-                </div>
-                <span className="mt-3 text-xs font-bold text-accent-text">Inspect brief →</span>
-              </Link>
-            ))}
-          </div>
-        </div>
-
-        <blockquote className="flex flex-col justify-between border-l-4 border-accent bg-surface/60 p-6 sm:p-8">
-          <div>
-            <Quote className="mb-3 h-6 w-6 text-accent-text opacity-70" />
-            <p className="text-base font-medium leading-relaxed text-ink">
-              {hodEntry
-                ? hodEntry.body
-                : 'Our focus is to blend strong theoretical foundations in algorithms and systems with hands-on AI and cloud engineering.'}
-            </p>
-          </div>
-          <div className="mt-5 flex items-center justify-between border-t border-line pt-4">
-            <span className="text-xs font-bold text-muted">Head of Department · CSE</span>
-            <Link to="/hod-desk" className="text-xs font-bold text-accent-text hover:underline">
-              Read HOD Desk ↗
-            </Link>
-          </div>
-        </blockquote>
-      </section>
-
-      {/* 5. Clean Compact Sitemap / Section Index Table */}
-      <section className="flex flex-col gap-4">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <h2 className="text-xl font-bold text-ink">All Department Sections</h2>
-          <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Filter department index">
-            {groups.map((g) => (
-              <button
-                key={g}
-                type="button"
-                role="tab"
-                aria-selected={groupFilter === g}
-                onClick={() => setGroupFilter(g)}
-                className={`rounded-full border px-3 py-1 text-xs font-semibold transition ${
-                  groupFilter === g
-                    ? 'border-accent bg-accent text-white'
-                    : 'border-line bg-surface text-muted hover:text-ink'
-                }`}
-              >
-                {g}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 divide-y divide-line border-y border-line sm:grid-cols-2 sm:divide-y-0 lg:grid-cols-3">
-          {visibleSections.map((s) => (
-            <Link
-              key={s.slug}
-              to={s.path}
-              className="group flex items-center justify-between gap-4 border-b border-line py-3.5 pr-4 transition-colors hover:bg-surface/60 sm:px-3"
-            >
-              <div className="min-w-0">
-                <div className="flex items-center gap-2">
-                  <span className="text-sm font-bold text-ink group-hover:text-accent-text">
-                    {s.name}
-                  </span>
-                  <span className="font-mono text-[10px] uppercase text-muted">{s.group}</span>
-                </div>
-                <p className="truncate text-xs text-muted">{s.tagline}</p>
+    <div className="flex flex-col gap-2 sm:gap-3.5">
+      {/* 1. COMPACT HERO + INTEGRATED CSE HOLOGRAM */}
+      <section
+        data-home-hero="true"
+        aria-label="Department identity"
+        className="hero-stage studio-card relative border border-line bg-surface px-3 py-2.5 shadow-xs sm:px-6 sm:py-4"
+      >
+        <div className="flex items-center justify-between gap-2.5 sm:gap-6">
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center justify-between gap-2">
+              <div className="min-w-0 flex-1">
+                <p className="font-mono text-[10px] font-bold uppercase tracking-widest text-accent-text sm:text-xs">
+                  TGPCET · Department of CSE
+                </p>
+                <h1 className="mt-0.5 text-[clamp(1.38rem,3.2vw,2.15rem)] font-black leading-[1.12] tracking-tight text-ink">
+                  Computer Science &amp; Engineering
+                </h1>
+                <p className="mt-0.5 line-clamp-1 text-xs font-medium text-muted sm:line-clamp-none sm:text-sm">
+                  <strong className="text-ink">Learn. Innovate. Lead.</strong>{' '}
+                  <span className="hidden sm:inline">— Autonomous computing labs, applied AI research, and academic governance.</span>
+                </p>
               </div>
-              <ArrowUpRight className="h-4 w-4 shrink-0 text-muted group-hover:text-accent-text" />
+              <CseHologram className="md:hidden" />
+            </div>
+
+            {/* Primary Actions (2 only — crisp single row on mobile 375px+) */}
+            <div className="mt-2 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
+              <Link
+                to="/about"
+                className="studio-btn inline-flex min-h-[44px] items-center justify-center gap-1 bg-accent px-2.5 py-2 text-xs font-bold whitespace-nowrap text-white hover:brightness-95 sm:px-4 sm:text-sm"
+              >
+                <span>Explore Dept</span>
+                <ArrowUpRight className="h-3.5 w-3.5 shrink-0" />
+              </Link>
+              <Link
+                to={portalTarget}
+                className="studio-btn inline-flex min-h-[44px] items-center justify-center gap-1 border border-line bg-bg px-2.5 py-2 text-xs font-semibold whitespace-nowrap text-ink hover:border-accent-text hover:text-accent-text sm:px-4 sm:text-sm"
+              >
+                <span className="truncate">{portalLabel}</span>
+                <ArrowRight className="h-3.5 w-3.5 shrink-0" />
+              </Link>
+            </div>
+          </div>
+
+          <CseHologram className="hidden md:flex" />
+        </div>
+      </section>
+
+      {/* 2. INTEGRATED HORIZONTAL DEPARTMENT STATISTICS STRIP */}
+      <section
+        data-home-stats="true"
+        aria-label="Live MongoDB department statistics"
+        className="reveal-stage studio-card overflow-hidden border border-line bg-surface shadow-xs"
+      >
+        <div className="grid grid-cols-2 divide-x divide-y divide-line min-[360px]:grid-cols-4 min-[360px]:divide-y-0">
+          {statItems.map((st) => (
+            <Link
+              key={st.label}
+              to={st.to}
+              className="group flex min-h-[48px] items-center justify-center gap-1.5 px-2 py-1.5 transition-colors hover:bg-bg sm:min-h-[54px] sm:gap-2.5 sm:px-3"
+            >
+              <st.icon className="h-3.5 w-3.5 shrink-0 text-accent-text sm:h-4 sm:w-4" />
+              <div className="flex items-baseline gap-1 min-[360px]:flex-col min-[360px]:items-start min-[360px]:gap-0 sm:flex-row sm:items-baseline sm:gap-1.5">
+                <span className="text-sm font-black text-ink group-hover:text-accent-text sm:text-lg">
+                  <AnimatedStatNumber value={st.value} />
+                </span>
+                <span className="text-[11px] font-semibold text-muted sm:text-xs">{st.label}</span>
+              </div>
             </Link>
           ))}
         </div>
       </section>
 
-      <SectionFlow currentName="Home" />
+      {/* 3. BENTO GRID: MOBILE SEQUENCE QUICK ACCESS -> UPDATES; DESKTOP SIDE-BY-SIDE */}
+      <div className="grid grid-cols-1 gap-2.5 lg:grid-cols-[1.35fr_0.9fr] lg:gap-4">
+        {/* QUICK ACCESS: 4 mobile slots (Academics, Faculty, Projects, More); 8 shortcuts on desktop */}
+        <section
+          data-home-quick="true"
+          aria-label="Quick navigation shortcuts"
+          className="reveal-stage order-1 studio-card relative border border-line bg-surface p-2 sm:p-4 shadow-xs lg:order-2"
+        >
+          <div className="mb-2 hidden items-center justify-between md:flex">
+            <h2 className="text-sm font-extrabold text-ink sm:text-base">Quick Access</h2>
+            <span className="font-mono text-[10px] font-bold uppercase text-muted">8 Sections</span>
+          </div>
+
+          {/* Mobile 4-slot horizontal dock */}
+          <div className="grid grid-cols-4 gap-1.5 md:hidden">
+            {[
+              { label: 'Academics', to: '/academics', icon: BookOpen },
+              { label: 'Faculty', to: '/faculty', icon: Users },
+              { label: 'Projects', to: '/projects', icon: FolderGit2 },
+            ].map((item) => (
+              <Link
+                key={item.to}
+                to={item.to}
+                className="studio-btn flex min-h-[48px] flex-col items-center justify-center gap-0.5 rounded-xl border border-line bg-bg px-1 py-1 text-[11px] font-bold text-ink hover:border-accent-text"
+              >
+                <item.icon className="h-4 w-4 text-accent-text" />
+                <span className="truncate">{item.label}</span>
+              </Link>
+            ))}
+            <button
+              type="button"
+              aria-expanded={moreOpen}
+              aria-haspopup="menu"
+              onClick={() => setMoreOpen((v) => !v)}
+              className="studio-btn flex min-h-[48px] flex-col items-center justify-center gap-0.5 rounded-xl border border-line bg-bg px-1 py-1 text-[11px] font-bold text-ink hover:border-accent-text"
+            >
+              <MoreHorizontal className="h-4 w-4 text-accent-text" />
+              <span>More</span>
+            </button>
+          </div>
+
+          {/* Accessible Mobile More Menu */}
+          {moreOpen && (
+            <div
+              role="menu"
+              aria-label="Additional department sections"
+              className="tab-stage mt-2 grid grid-cols-2 gap-1.5 border-t border-line pt-2 md:hidden"
+            >
+              {DESKTOP_SHORTCUTS.slice(3).map((item) => (
+                <Link
+                  key={item.to}
+                  role="menuitem"
+                  to={item.to}
+                  onClick={() => setMoreOpen(false)}
+                  className="studio-btn flex min-h-[44px] items-center gap-2 rounded-lg border border-line bg-bg px-2.5 py-1.5 text-xs font-semibold text-ink hover:border-accent-text"
+                >
+                  <item.icon className="h-3.5 w-3.5 text-accent-text" />
+                  <span>{item.label}</span>
+                </Link>
+              ))}
+            </div>
+          )}
+
+          {/* Desktop 8-shortcut grid */}
+          <div className="hidden grid-cols-2 gap-2 md:grid">
+            {DESKTOP_SHORTCUTS.map((item) => (
+              <Link
+                key={item.to}
+                to={item.to}
+                className="studio-btn flex min-h-[44px] items-center justify-between gap-2 rounded-xl border border-line bg-bg px-3 py-2 text-xs font-bold text-ink hover:border-accent-text hover:text-accent-text"
+              >
+                <span className="inline-flex items-center gap-2 truncate">
+                  <item.icon className="h-4 w-4 shrink-0 text-accent-text" />
+                  <span className="truncate">{item.label}</span>
+                </span>
+                <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-muted" />
+              </Link>
+            ))}
+          </div>
+        </section>
+
+        {/* DEPARTMENT UPDATES: Notices, Events & Achievements Tabbed Workspace */}
+        <section
+          id="updates"
+          data-home-updates="true"
+          aria-label="Department updates"
+          className="reveal-stage order-2 studio-card flex flex-col justify-between border border-line bg-surface p-2.5 sm:p-4 shadow-xs lg:order-1"
+        >
+          <div>
+            <div className="flex flex-wrap items-center justify-between gap-1.5 border-b border-line pb-1.5">
+              <div className="flex items-center gap-2">
+                <h2 className="text-sm font-extrabold text-ink sm:text-base">Department Updates</h2>
+                <Link
+                  to={updatesViewAllPath}
+                  className="inline-flex min-h-[44px] items-center text-xs font-bold text-accent-text hover:underline sm:min-h-[32px]"
+                >
+                  View All ↗
+                </Link>
+              </div>
+              <div className="grid w-full grid-cols-3 gap-1 rounded-xl border border-line bg-bg p-0.5 sm:w-auto sm:flex" role="tablist" aria-label="Department updates categories">
+                {[
+                  { id: 'notices' as const, label: 'Notices', count: notices.length, icon: FileText },
+                  { id: 'events' as const, label: 'Events', count: events.length, icon: Calendar },
+                  { id: 'achievements' as const, label: 'Honors', count: achievements.length, icon: Award },
+                ].map((t) => {
+                  const active = updatesTab === t.id;
+                  const Icon = t.icon;
+                  return (
+                    <button
+                      key={t.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={active}
+                      onClick={() => setUpdatesTab(t.id)}
+                      className={`inline-flex min-h-[44px] items-center justify-center gap-1 rounded-lg px-2 py-1 text-[11px] font-bold transition sm:min-h-[34px] sm:px-2.5 sm:text-xs ${
+                        active ? 'bg-accent text-white shadow-xs' : 'text-muted hover:text-ink'
+                      }`}
+                    >
+                      <Icon className="h-3 w-3 shrink-0 sm:h-3.5 sm:w-3.5" />
+                      <span>{t.label}</span>
+                      <span className={`hidden sm:inline rounded-full px-1.5 py-0.5 font-mono text-[10px] ${active ? 'bg-white/20 text-white' : 'bg-surface text-ink'}`}>
+                        {t.count}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div key={updatesTab} className="tab-stage divide-y divide-line pt-0.5">
+              {activeUpdates.length ? (
+                activeUpdates.map((item, idx) => {
+                  const isUrgent = updatesTab === 'notices' && urgentNoticeId === item.id;
+                  return (
+                    <Link
+                      key={item.id}
+                      to={updatesViewAllPath}
+                      className={`min-h-[44px] items-center justify-between gap-2 py-1 text-xs transition-colors hover:text-accent-text ${
+                        idx === 2 ? 'hidden sm:flex' : 'flex'
+                      }`}
+                    >
+                      <div className="flex min-w-0 items-center gap-1.5">
+                        {isUrgent ? (
+                          <span className="inline-flex shrink-0 items-center gap-0.5 rounded bg-amber-500/15 px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase text-amber-700 dark:text-amber-300">
+                            <Bell className="h-2.5 w-2.5" /> Urgent
+                          </span>
+                        ) : updatesTab === 'notices' ? (
+                          <FileText className="h-3.5 w-3.5 shrink-0 text-accent-text" />
+                        ) : updatesTab === 'events' ? (
+                          <Calendar className="h-3.5 w-3.5 shrink-0 text-accent-text" />
+                        ) : (
+                          <Award className="h-3.5 w-3.5 shrink-0 text-accent-text" />
+                        )}
+                        <span className="truncate font-bold text-ink">{item.title}</span>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-1.5">
+                        <span className="font-mono text-[10px] text-muted">
+                          {formatCompactDate(item.updated_at)}
+                        </span>
+                        <span className="font-bold text-accent-text">→</span>
+                      </div>
+                    </Link>
+                  );
+                })
+              ) : (
+                <p className="py-3 text-xs text-muted">No published updates in this category.</p>
+              )}
+            </div>
+          </div>
+        </section>
+      </div>
+
+      {/* 4. COMBINED DEPARTMENT OVERVIEW (About, Vision, Mission, HOD Desk Tabs) */}
+      <section
+        id="overview"
+        data-home-overview="true"
+        aria-label="Department overview"
+        className="reveal-stage studio-card border border-line bg-surface p-2.5 sm:p-4 shadow-xs"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-1.5 border-b border-line pb-1.5">
+          <div className="flex items-center gap-2">
+            <h2 className="text-sm font-extrabold text-ink sm:text-base">Department Overview</h2>
+            <Link
+              to={overviewReadMorePath}
+              className="inline-flex min-h-[44px] items-center gap-0.5 text-xs font-bold text-accent-text hover:underline sm:min-h-[32px]"
+            >
+              Read More <ArrowUpRight className="h-3.5 w-3.5" />
+            </Link>
+          </div>
+          <CompactTabs
+            ariaLabel="Department overview sections"
+            active={overviewTab}
+            onChange={setOverviewTab}
+            tabs={[
+              { id: 'about', label: 'About' },
+              { id: 'vision', label: 'Vision' },
+              { id: 'mission', label: 'Mission' },
+              { id: 'hod', label: 'HOD Desk' },
+            ]}
+          />
+        </div>
+
+        <div key={overviewTab} className="tab-stage pt-2 text-xs sm:text-sm">
+          {overviewTab === 'about' && (
+            <p className="line-clamp-2 leading-relaxed text-muted">{aboutSummary}</p>
+          )}
+          {overviewTab === 'vision' && (
+            <p className="line-clamp-2 font-semibold leading-relaxed text-ink">
+              {vm.vision ||
+                'To evolve as a center of excellence in Computer Science & Engineering empowering ethical technologists and applied researchers.'}
+            </p>
+          )}
+          {overviewTab === 'mission' && (
+            <p className="line-clamp-2 leading-relaxed text-muted">
+              {vm.mission ||
+                'Deliver outcome-based computing education, industry-grade GPU & IoT laboratories, mentorship, and transparent evaluation.'}
+            </p>
+          )}
+          {overviewTab === 'hod' && (
+            <p className="line-clamp-2 leading-relaxed text-ink">
+              <Quote className="mr-1.5 inline h-3.5 w-3.5 text-accent-text" />
+              {hodEntry?.body ||
+                'Focused on strong algorithmic foundations paired with hands-on systems engineering, cybersecurity, and student research mentorship.'}
+            </p>
+          )}
+        </div>
+      </section>
+
+      {/* 5. COMPACT PROJECTS, RESEARCH & PLACEMENTS STRIP */}
+      <section
+        id="showcase"
+        aria-label="Featured projects, research and placements"
+        className="reveal-stage grid grid-cols-1 gap-2.5 lg:grid-cols-[1.35fr_0.9fr] lg:gap-4"
+      >
+        {/* Featured Projects Compact Row */}
+        <div className="studio-card border border-line bg-surface p-2.5 sm:p-4 shadow-xs">
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <h2 className="text-sm font-extrabold text-ink sm:text-base">Featured Projects</h2>
+            <Link
+              to="/projects"
+              className="inline-flex min-h-[44px] items-center text-xs font-bold text-accent-text hover:underline sm:min-h-[32px]"
+            >
+              All Projects ↗
+            </Link>
+          </div>
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+            {projects.map((p, idx) => (
+              <Link
+                key={p.id}
+                to={`/projects/${p.id}`}
+                className={`group flex min-h-[48px] items-center gap-2.5 rounded-xl border border-line bg-bg p-2 transition hover:border-accent-text ${
+                  idx === 2 ? 'hidden sm:flex' : 'flex'
+                }`}
+              >
+                <img
+                  src={PROJECT_THUMBS[idx % PROJECT_THUMBS.length]}
+                  alt=""
+                  aria-hidden="true"
+                  loading="lazy"
+                  className="h-9 w-9 shrink-0 rounded-lg border border-line object-cover"
+                />
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-xs font-bold text-ink group-hover:text-accent-text">
+                    {p.title}
+                  </div>
+                  <div className="truncate text-[11px] text-muted">Capstone #{p.id}</div>
+                </div>
+              </Link>
+            ))}
+          </div>
+        </div>
+
+        {/* Research & Placements Compact Paired Tiles */}
+        <div className="grid grid-cols-2 gap-2.5">
+          <Link
+            to="/research"
+            className="studio-card group flex min-h-[68px] flex-col justify-between border border-line bg-surface p-3 shadow-xs transition hover:border-accent-text"
+          >
+            <div className="flex items-center justify-between gap-1">
+              <FlaskConical className="h-4 w-4 text-accent-text" />
+              <span className="font-mono text-[10px] font-bold text-muted">{researchCount} items</span>
+            </div>
+            <div>
+              <div className="text-xs font-extrabold text-ink group-hover:text-accent-text sm:text-sm">Research</div>
+              <div className="text-[11px] text-muted">Groups &amp; Papers →</div>
+            </div>
+          </Link>
+
+          <Link
+            to="/placements"
+            className="studio-card group flex min-h-[68px] flex-col justify-between border border-line bg-surface p-3 shadow-xs transition hover:border-accent-text"
+          >
+            <div className="flex items-center justify-between gap-1">
+              <Briefcase className="h-4 w-4 text-accent-text" />
+              <span className="font-mono text-[10px] font-bold text-muted">{placementCount} drives</span>
+            </div>
+            <div>
+              <div className="text-xs font-extrabold text-ink group-hover:text-accent-text sm:text-sm">Placements</div>
+              <div className="text-[11px] text-muted">Careers &amp; Offers →</div>
+            </div>
+          </Link>
+        </div>
+      </section>
     </div>
   );
 }

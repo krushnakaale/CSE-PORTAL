@@ -57,6 +57,22 @@ def public_content(category: str | None = None, q: str | None = None):
     return [serialize_entry(e) for e in rows]
 
 
+@router.get('/public/department-stats')
+def public_department_stats():
+    """Return real MongoDB-driven department snapshot metrics without hardcoded counts."""
+    cms_faculty = db.content.count_documents({'category': 'Faculty', 'published': True})
+    user_faculty = db.users.count_documents({'role': 'faculty', 'active': {'$ne': False}})
+    cms_courses = db.content.count_documents({'category': 'Academics', 'published': True})
+    subj_courses = db.subjects.count_documents({})
+    return {
+        'faculty_count': max(cms_faculty, user_faculty),
+        'courses_count': max(subj_courses, cms_courses),
+        'labs_count': db.content.count_documents({'category': 'Infrastructure', 'published': True}),
+        'projects_count': db.content.count_documents({'category': 'Projects', 'published': True}),
+        'published_total': db.content.count_documents({'published': True}),
+    }
+
+
 @router.get('/admin/content')
 def all_content(u=Depends(require_admin)):
     return [serialize_entry(e) for e in db.content.find().sort('id', -1)]

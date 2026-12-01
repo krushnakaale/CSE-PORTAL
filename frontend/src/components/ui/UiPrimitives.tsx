@@ -1,6 +1,6 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ChevronLeft, ChevronRight, Search, X } from 'lucide-react';
+import { ChevronDown, ChevronLeft, ChevronRight, Search, X } from 'lucide-react';
 import type { SectionMeta } from '../../routes/sections';
 
 export function Badge({
@@ -341,7 +341,7 @@ export function GalleryLightbox({
               type="button"
               onClick={() => onNavigate((activeIndex - 1 + items.length) % items.length)}
               aria-label="Previous image"
-              className="inline-flex items-center gap-1 rounded-lg border border-line bg-bg px-3 py-2 text-xs font-semibold text-ink hover:border-accent-text"
+              className="inline-flex min-h-[44px] items-center gap-1 rounded-lg border border-line bg-bg px-3 py-2 text-xs font-semibold text-ink hover:border-accent-text"
             >
               <ChevronLeft className="h-4 w-4" /> Prev
             </button>
@@ -349,12 +349,202 @@ export function GalleryLightbox({
               type="button"
               onClick={() => onNavigate((activeIndex + 1) % items.length)}
               aria-label="Next image"
-              className="inline-flex items-center gap-1 rounded-lg bg-accent px-3 py-2 text-xs font-bold text-white hover:brightness-90"
+              className="inline-flex min-h-[44px] items-center gap-1 rounded-lg bg-accent px-3 py-2 text-xs font-bold text-white hover:brightness-90"
             >
               Next <ChevronRight className="h-4 w-4" />
             </button>
           </div>
         </div>
+      </div>
+    </div>
+  );
+}
+
+/* ============================================================================
+ * Compact Progressive Disclosure & Responsive Navigation Primitives
+ * ========================================================================== */
+
+export function CompactTabs<T extends string>({
+  tabs,
+  active,
+  onChange,
+  ariaLabel,
+}: {
+  tabs: Array<{ id: T; label: string; badge?: string | number; icon?: React.ComponentType<{ className?: string }> }>;
+  active: T;
+  onChange: (id: T) => void;
+  ariaLabel: string;
+}) {
+  return (
+    <div
+      role="tablist"
+      aria-label={ariaLabel}
+      className="no-scrollbar flex max-w-full flex-nowrap items-center gap-1.5 overflow-x-auto rounded-xl border border-line bg-surface p-1 sm:flex-wrap"
+    >
+      {tabs.map((t) => {
+        const isActive = active === t.id;
+        const Icon = t.icon;
+        return (
+          <button
+            key={t.id}
+            type="button"
+            role="tab"
+            aria-selected={isActive}
+            onClick={() => onChange(t.id)}
+            className={`inline-flex min-h-[44px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-2 text-xs font-bold transition sm:min-h-[36px] sm:py-1.5 ${
+              isActive
+                ? 'bg-accent text-white shadow-xs'
+                : 'text-muted hover:bg-bg hover:text-ink'
+            }`}
+          >
+            {Icon && <Icon className="h-3.5 w-3.5 shrink-0" />}
+            <span>{t.label}</span>
+            {t.badge !== undefined && (
+              <span
+                className={`rounded-full px-1.5 py-0.5 font-mono text-[10px] ${
+                  isActive ? 'bg-white/20 text-white' : 'bg-bg text-ink'
+                }`}
+              >
+                {t.badge}
+              </span>
+            )}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+export function AccordionItem({
+  title,
+  subtitle,
+  badge,
+  defaultOpen = false,
+  children,
+}: {
+  title: string;
+  subtitle?: string;
+  badge?: React.ReactNode;
+  defaultOpen?: boolean;
+  children: React.ReactNode;
+}) {
+  const [open, setOpen] = useState(defaultOpen);
+  return (
+    <div className="studio-card border border-line bg-surface shadow-xs">
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen((o) => !o)}
+        className="flex min-h-[48px] w-full items-center justify-between gap-3 px-4 py-3 text-left transition hover:bg-bg/50"
+      >
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-sm font-bold text-ink">{title}</span>
+            {badge}
+          </div>
+          {subtitle && <p className="mt-0.5 truncate text-xs text-muted">{subtitle}</p>}
+        </div>
+        <ChevronDown
+          className={`h-4 w-4 shrink-0 text-muted transition-transform duration-150 ${open ? 'rotate-180' : ''}`}
+        />
+      </button>
+      {open && <div className="border-t border-line px-4 py-3.5">{children}</div>}
+    </div>
+  );
+}
+
+export function ExpandableText({
+  text,
+  maxChars = 170,
+  className = 'text-xs leading-relaxed text-muted sm:text-sm',
+}: {
+  text: string;
+  maxChars?: number;
+  className?: string;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const clean = (text || '').trim();
+  const truncated = clean.length > maxChars;
+  if (!clean) return null;
+  return (
+    <div>
+      <p className={className}>
+        {truncated && !expanded ? `${clean.slice(0, maxChars).trimEnd()}...` : clean}
+      </p>
+      {truncated && (
+        <button
+          type="button"
+          onClick={() => setExpanded((e) => !e)}
+          className="mt-1 inline-flex min-h-[44px] items-center text-xs font-bold text-accent-text hover:underline sm:min-h-[36px]"
+        >
+          {expanded ? 'Show less' : 'Read more'}
+        </button>
+      )}
+    </div>
+  );
+}
+
+export function PaginationBar({
+  page,
+  totalItems,
+  pageSize,
+  onPageChange,
+  onPageSizeChange,
+}: {
+  page: number;
+  totalItems: number;
+  pageSize: number;
+  onPageChange: (nextPage: number) => void;
+  onPageSizeChange?: (nextSize: number) => void;
+}) {
+  const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
+  if (totalItems <= pageSize && !onPageSizeChange) return null;
+  const start = totalItems === 0 ? 0 : (page - 1) * pageSize + 1;
+  const end = Math.min(totalItems, page * pageSize);
+
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-surface px-3.5 py-2 text-xs">
+      <span className="font-mono text-muted">
+        Showing <strong className="text-ink">{start}–{end}</strong> of <strong className="text-ink">{totalItems}</strong>
+      </span>
+      <div className="flex flex-wrap items-center gap-2">
+        {onPageSizeChange && (
+          <label className="inline-flex items-center gap-1.5 text-muted">
+            <span>Rows</span>
+            <select
+              aria-label="Items per page"
+              value={pageSize}
+              onChange={(e) => {
+                onPageSizeChange(Number(e.target.value));
+                onPageChange(1);
+              }}
+              className="min-h-[38px] px-2 py-1 text-xs"
+            >
+              {[4, 6, 10, 12].map((n) => (
+                <option key={n} value={n}>{n}</option>
+              ))}
+            </select>
+          </label>
+        )}
+        <button
+          type="button"
+          disabled={page <= 1}
+          onClick={() => onPageChange(Math.max(1, page - 1))}
+          className="inline-flex min-h-[44px] items-center gap-1 rounded-lg border border-line bg-bg px-3 font-semibold text-ink hover:border-accent-text disabled:opacity-40 sm:min-h-[36px]"
+        >
+          <ChevronLeft className="h-3.5 w-3.5" /> Prev
+        </button>
+        <span className="font-mono font-bold text-ink">
+          {page} / {totalPages}
+        </span>
+        <button
+          type="button"
+          disabled={page >= totalPages}
+          onClick={() => onPageChange(Math.min(totalPages, page + 1))}
+          className="inline-flex min-h-[44px] items-center gap-1 rounded-lg border border-line bg-bg px-3 font-semibold text-ink hover:border-accent-text disabled:opacity-40 sm:min-h-[36px]"
+        >
+          Next <ChevronRight className="h-3.5 w-3.5" />
+        </button>
       </div>
     </div>
   );

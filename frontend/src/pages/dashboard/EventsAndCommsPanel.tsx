@@ -10,7 +10,7 @@ import {
   RegistrationItem,
   User,
 } from '../../types';
-import { Badge, EmptyState, StatusAlert } from '../../components/ui/UiPrimitives';
+import { Badge, CompactTabs, EmptyState, PaginationBar, StatusAlert } from '../../components/ui/UiPrimitives';
 
 export function EventsAndCommsPanel({
   user,
@@ -19,6 +19,8 @@ export function EventsAndCommsPanel({
   user: User;
   entries: Entry[];
 }) {
+  const [commTab, setCommTab] = useState<'alerts' | 'events' | 'feedback' | 'enquiries'>('alerts');
+  const [page, setPage] = useState(1);
   const [status, setStatus] = useState('');
   const [error, setError] = useState('');
 
@@ -29,19 +31,21 @@ export function EventsAndCommsPanel({
   const { data: registrations = [], refetch: refetchRegs } = useQuery<RegistrationItem[]>({
     queryKey: ['event-registrations', user.username],
     queryFn: () => api<RegistrationItem[]>('events/registrations'),
+    enabled: commTab === 'events',
   });
 
   // Enquiries (HOD / Admin)
   const { data: enquiries = [], refetch: refetchEnquiries } = useQuery<EnquiryItem[]>({
     queryKey: ['enquiries'],
     queryFn: () => api<EnquiryItem[]>('enquiries'),
-    enabled: isStaffLeader,
+    enabled: isStaffLeader && commTab === 'enquiries',
   });
 
   // Feedback
   const { data: feedbacks = [], refetch: refetchFeedback } = useQuery<FeedbackItem[]>({
     queryKey: ['feedback', user.username],
     queryFn: () => api<FeedbackItem[]>('feedback'),
+    enabled: commTab === 'feedback',
   });
   const [fbCat, setFbCat] = useState<'Academic' | 'Laboratory' | 'Event' | 'Portal' | 'General'>('Academic');
   const [fbSubj, setFbSubj] = useState('');
@@ -58,30 +62,41 @@ export function EventsAndCommsPanel({
   const [noteRole, setNoteRole] = useState<'all' | 'student' | 'faculty' | 'hod'>('all');
   const [notePriority, setNotePriority] = useState<'info' | 'important' | 'urgent'>('info');
 
+  const tabs: Array<{ id: 'alerts' | 'events' | 'feedback' | 'enquiries'; label: string; badge?: number }> = [
+    { id: 'alerts', label: 'Alerts', badge: notifications.filter((n) => !n.read).length || undefined },
+    ...(user.role === 'student' || isStaffLeader ? [{ id: 'events' as const, label: 'Events', badge: publishedEvents.length }] : []),
+    { id: 'feedback', label: 'Feedback' },
+    ...(isStaffLeader ? [{ id: 'enquiries' as const, label: 'Enquiries' }] : []),
+  ];
+
+  const pageSize = 4;
+
   return (
-    <div className="flex flex-col gap-8">
+    <div className="flex flex-col gap-4">
+      <CompactTabs
+        ariaLabel="Communications workspace sections"
+        active={commTab}
+        onChange={(t) => {
+          setCommTab(t);
+          setPage(1);
+        }}
+        tabs={tabs}
+      />
+
       <StatusAlert kind="success" message={status} onClose={() => setStatus('')} />
       <StatusAlert kind="error" message={error} onClose={() => setError('')} />
 
       {/* 1. EVENTS */}
-      {(user.role === 'student' || isStaffLeader) && (
-        <section className="flex flex-col gap-4">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <CalendarCheck className="h-5 w-5 text-accent-text" />
-              <h2 className="text-xl font-bold text-ink">
-                {isStaffLeader ? 'Event Registrations Overview' : 'Department Events & RSVP'}
-              </h2>
-            </div>
-            <Badge>{publishedEvents.length} active events</Badge>
-          </div>
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-            {publishedEvents.map((ev) => {
+      {commTab === 'events' && (user.role === 'student' || isStaffLeader) && (
+        <section className="flex flex-col gap-3">
+          <PaginationBar page={Math.min(page, Math.max(1, Math.ceil(publishedEvents.length / pageSize)))} totalItems={publishedEvents.length} pageSize={pageSize} onPageChange={setPage} />
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+            {publishedEvents.slice((page - 1) * pageSize, page * pageSize).map((ev) => {
               const eventRegs = registrations.filter((r) => r.event_id === ev.id);
               const joined = eventRegs.some((r) => r.username === user.username);
               return (
-                <article key={ev.id} className="studio-card flex flex-col border border-line bg-surface p-5 shadow-xs">
-                  <div className="mb-2 flex items-center justify-between">
+                <article key={ev.id} className="studio-card flex flex-col border border-line bg-surface p-3.5 shadow-xs">
+                  <div className="mb-1.5 flex items-center justify-between">
                     <Badge variant="solid">EVENT #{ev.id}</Badge>
                     {isStaffLeader ? (
                       <span className="text-xs font-semibold text-muted">{eventRegs.length} registered</span>
@@ -89,17 +104,17 @@ export function EventsAndCommsPanel({
                       joined && <Badge variant="success">Registered</Badge>
                     )}
                   </div>
-                  <h3 className="text-base font-bold text-ink">{ev.title}</h3>
-                  <p className="mt-1 flex-1 text-sm text-muted">{ev.body}</p>
+                  <h3 className="text-sm font-bold text-ink sm:text-base">{ev.title}</h3>
+                  <p className="mt-1 line-clamp-2 flex-1 text-xs text-muted">{ev.body}</p>
                   {isStaffLeader ? (
-                    <div className="mt-3 flex flex-wrap gap-1.5 border-t border-line pt-3">
-                      {eventRegs.map((r) => (
+                    <div className="mt-2.5 flex flex-wrap gap-1 border-t border-line pt-2">
+                      {eventRegs.slice(0, 6).map((r) => (
                         <Badge key={r.username} variant="outline">{r.username}</Badge>
                       ))}
                       {!eventRegs.length && <span className="text-xs text-muted">No registrations yet.</span>}
                     </div>
                   ) : (
-                    <div className="mt-3 flex gap-2 border-t border-line pt-3">
+                    <div className="mt-2.5 flex gap-2 border-t border-line pt-2.5">
                       {!joined ? (
                         <button
                           type="button"
@@ -112,7 +127,7 @@ export function EventsAndCommsPanel({
                               setError(e instanceof Error ? e.message : 'Failed');
                             }
                           }}
-                          className="studio-btn bg-accent px-4 py-1.5 text-xs font-bold text-white"
+                          className="studio-btn min-h-[40px] bg-accent px-4 py-1.5 text-xs font-bold text-white"
                         >
                           Register Now
                         </button>
@@ -128,7 +143,7 @@ export function EventsAndCommsPanel({
                               setError(e instanceof Error ? e.message : 'Failed');
                             }
                           }}
-                          className="studio-btn border border-line px-4 py-1.5 text-xs font-semibold text-muted hover:text-red-600"
+                          className="studio-btn min-h-[40px] border border-line px-4 py-1.5 text-xs font-semibold text-muted hover:text-red-600"
                         >
                           Cancel Registration
                         </button>
@@ -143,10 +158,11 @@ export function EventsAndCommsPanel({
       )}
 
       {/* 2. NOTIFICATIONS CENTER */}
-      <section className="flex flex-col gap-4">
+      {commTab === 'alerts' && (
+      <section className="flex flex-col gap-3">
         <div className="flex items-center gap-2">
-          <Bell className="h-5 w-5 text-accent-text" />
-          <h2 className="text-xl font-bold text-ink">Notifications &amp; Circulars</h2>
+          <Bell className="h-4 w-4 text-accent-text" />
+          <h2 className="text-lg font-bold text-ink">Notifications &amp; Circulars</h2>
         </div>
 
         {isStaffLeader && (
@@ -168,7 +184,7 @@ export function EventsAndCommsPanel({
                 setError(err instanceof Error ? err.message : 'Failed');
               }
             }}
-            className="studio-card grid grid-cols-1 gap-3 border border-line bg-surface p-5 shadow-xs md:grid-cols-4"
+            className="studio-card grid grid-cols-1 gap-2.5 border border-line bg-surface p-3.5 shadow-xs md:grid-cols-4"
           >
             <input required placeholder="Notification title" value={noteTitle} onChange={(e) => setNoteTitle(e.target.value)} className="md:col-span-2" />
             <select value={noteRole} onChange={(e) => setNoteRole(e.target.value as any)}>
@@ -183,15 +199,17 @@ export function EventsAndCommsPanel({
               <option value="urgent">Urgent</option>
             </select>
             <input required placeholder="Announcement message..." value={noteMsg} onChange={(e) => setNoteMsg(e.target.value)} className="md:col-span-3" />
-            <button className="studio-btn bg-accent px-4 py-2 text-xs font-bold text-white">Broadcast Alert</button>
+            <button className="studio-btn min-h-[40px] bg-accent px-4 py-2 text-xs font-bold text-white">Broadcast Alert</button>
           </form>
         )}
 
-        <div className="flex flex-col gap-2.5">
-          {notifications.map((n) => (
-            <div key={n._id} className="studio-card flex flex-wrap items-center justify-between gap-3 border border-line bg-surface p-4 shadow-xs">
-              <div>
-                <div className="flex items-center gap-2">
+        <PaginationBar page={Math.min(page, Math.max(1, Math.ceil(notifications.length / 5)))} totalItems={notifications.length} pageSize={5} onPageChange={setPage} />
+
+        <div className="flex flex-col gap-2">
+          {notifications.slice((page - 1) * 5, page * 5).map((n) => (
+            <div key={n._id} className="studio-card flex flex-wrap items-center justify-between gap-2.5 border border-line bg-surface p-3.5 shadow-xs">
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-1.5">
                   <Badge variant={n.priority === 'urgent' ? 'danger' : n.priority === 'important' ? 'warning' : 'soft'}>
                     {n.priority} · {n.target_role}
                   </Badge>
@@ -207,7 +225,7 @@ export function EventsAndCommsPanel({
                     await api(`notifications/${n._id}/read`, 'POST');
                     await refetchNotes();
                   }}
-                  className="studio-btn border border-line bg-bg px-3 py-1.5 text-xs font-semibold text-ink"
+                  className="studio-btn min-h-[38px] border border-line bg-bg px-3 py-1 text-xs font-semibold text-ink"
                 >
                   Mark Read
                 </button>
@@ -216,17 +234,18 @@ export function EventsAndCommsPanel({
           ))}
         </div>
       </section>
+      )}
 
       {/* 3. PUBLIC ENQUIRIES INBOX (ADMIN/HOD) */}
-      {isStaffLeader && (
-        <section className="flex flex-col gap-4">
+      {commTab === 'enquiries' && isStaffLeader && (
+        <section className="flex flex-col gap-3">
           <div className="flex items-center gap-2">
-            <MailOpen className="h-5 w-5 text-accent-text" />
-            <h2 className="text-xl font-bold text-ink">Visitor Enquiries Inbox</h2>
+            <MailOpen className="h-4 w-4 text-accent-text" />
+            <h2 className="text-lg font-bold text-ink">Visitor Enquiries Inbox</h2>
           </div>
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
             {enquiries.map((eq) => (
-              <div key={eq._id} className="studio-card flex flex-col gap-2 border border-line bg-surface p-4 shadow-xs">
+              <div key={eq._id} className="studio-card flex flex-col gap-2 border border-line bg-surface p-3.5 shadow-xs">
                 <div className="flex items-center justify-between">
                   <Badge variant={eq.status === 'resolved' ? 'success' : eq.status === 'in_review' ? 'warning' : 'danger'}>
                     {eq.status}
@@ -235,7 +254,7 @@ export function EventsAndCommsPanel({
                 </div>
                 <h4 className="text-sm font-bold text-ink">{eq.name} ({eq.email})</h4>
                 <p className="text-xs text-muted">{eq.message}</p>
-                <div className="mt-2 flex gap-2 border-t border-line pt-2.5">
+                <div className="mt-1 flex gap-2 border-t border-line pt-2">
                   {(['in_review', 'resolved'] as const).map((nextSt) => (
                     <button
                       key={nextSt}
@@ -247,7 +266,7 @@ export function EventsAndCommsPanel({
                         });
                         await refetchEnquiries();
                       }}
-                      className="rounded-lg border border-line bg-bg px-2.5 py-1 text-xs font-semibold text-ink hover:border-accent-text"
+                      className="min-h-[36px] rounded-lg border border-line bg-bg px-2.5 py-1 text-xs font-semibold text-ink hover:border-accent-text"
                     >
                       Mark {nextSt}
                     </button>
@@ -261,10 +280,11 @@ export function EventsAndCommsPanel({
       )}
 
       {/* 4. FEEDBACK SYSTEM */}
-      <section className="flex flex-col gap-4">
+      {commTab === 'feedback' && (
+      <section className="flex flex-col gap-3">
         <div className="flex items-center gap-2">
-          <MessageSquarePlus className="h-5 w-5 text-accent-text" />
-          <h2 className="text-xl font-bold text-ink">Portal &amp; Academic Feedback</h2>
+          <MessageSquarePlus className="h-4 w-4 text-accent-text" />
+          <h2 className="text-lg font-bold text-ink">Portal &amp; Academic Feedback</h2>
         </div>
 
         <form
@@ -285,7 +305,7 @@ export function EventsAndCommsPanel({
               setError(err instanceof Error ? err.message : 'Failed');
             }
           }}
-          className="studio-card grid grid-cols-1 gap-3 border border-line bg-surface p-5 shadow-xs md:grid-cols-3"
+          className="studio-card grid grid-cols-1 gap-2.5 border border-line bg-surface p-3.5 shadow-xs md:grid-cols-3"
         >
           <select value={fbCat} onChange={(e) => setFbCat(e.target.value as any)}>
             <option value="Academic">Academic</option>
@@ -301,12 +321,12 @@ export function EventsAndCommsPanel({
             ))}
           </select>
           <textarea required rows={2} placeholder="Share constructive feedback..." value={fbMsg} onChange={(e) => setFbMsg(e.target.value)} className="md:col-span-2" />
-          <button className="studio-btn bg-accent px-4 py-2 text-xs font-bold text-white">Submit Feedback</button>
+          <button className="studio-btn min-h-[40px] bg-accent px-4 py-2 text-xs font-bold text-white">Submit Feedback</button>
         </form>
 
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+        <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
           {feedbacks.map((f) => (
-            <div key={f._id} className="studio-card border border-line bg-surface p-4 shadow-xs">
+            <div key={f._id} className="studio-card border border-line bg-surface p-3.5 shadow-xs">
               <div className="mb-1 flex items-center justify-between">
                 <Badge>{f.category} · {f.rating}/5</Badge>
                 <span className="text-xs text-muted">{f.username} ({f.status})</span>
@@ -327,7 +347,7 @@ export function EventsAndCommsPanel({
                     await api(`feedback/${f._id}`, 'PATCH', { status: 'resolved', reply });
                     await refetchFeedback();
                   }}
-                  className="mt-2 text-xs font-bold text-accent-text hover:underline"
+                  className="mt-2 min-h-[36px] text-xs font-bold text-accent-text hover:underline"
                 >
                   Reply &amp; Resolve
                 </button>
@@ -336,6 +356,7 @@ export function EventsAndCommsPanel({
           ))}
         </div>
       </section>
+      )}
     </div>
   );
 }

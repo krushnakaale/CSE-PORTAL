@@ -27,7 +27,7 @@ export function PublicLayout({
   }, []);
 
   return (
-    <div className="flex min-h-screen flex-col">
+    <div className="flex min-h-screen flex-col pb-[calc(58px+env(safe-area-inset-bottom))] lg:pb-0">
       <a
         href="#main-content"
         className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-accent focus:px-4 focus:py-2 focus:text-sm focus:font-bold focus:text-white"
@@ -39,7 +39,7 @@ export function PublicLayout({
 
       <main
         id="main-content"
-        className="mx-auto w-full max-w-[1440px] flex-1 px-4 py-6 sm:px-8 sm:py-10 lg:px-14 lg:py-12"
+        className="mx-auto w-full max-w-[1440px] flex-1 px-3 py-2.5 sm:px-6 sm:py-5 lg:px-14 lg:py-7"
       >
         {children}
       </main>

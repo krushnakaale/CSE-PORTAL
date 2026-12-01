@@ -21,21 +21,22 @@ import {
   TimetableSlot,
   User,
 } from '../../types';
-import { Badge, EmptyState, StatusAlert } from '../../components/ui/UiPrimitives';
+import { Badge, CompactTabs, EmptyState, PaginationBar, StatusAlert } from '../../components/ui/UiPrimitives';
 
-type TabId = 'attendance' | 'timetable' | 'assignments' | 'results' | 'subjects' | 'legacy';
+type TabId = 'overview' | 'attendance' | 'timetable' | 'assignments' | 'results' | 'subjects' | 'legacy';
 
 const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'] as const;
 
 export function AcademicModule({ user }: { user: User }) {
-  const [tab, setTab] = useState<TabId>('attendance');
+  const [tab, setTab] = useState<TabId>('overview');
+  const [overviewSubTab, setOverviewSubTab] = useState<'today' | 'tasks' | 'subjects'>('today');
   const [statusMsg, setStatusMsg] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
 
   const isStaff = user.role !== 'student';
   const canPublishResults = user.role === 'admin' || user.role === 'hod';
 
-  // Shared queries
+  // Tab-scoped queries so hidden panels never trigger unnecessary requests
   const { data: subjects = [], refetch: refetchSubjects } = useQuery<Subject[]>({
     queryKey: ['subjects'],
     queryFn: () => api<Subject[]>('subjects'),
@@ -43,31 +44,37 @@ export function AcademicModule({ user }: { user: User }) {
   const { data: studentUsers = [] } = useQuery<Array<{ username: string; full_name: string }>>({
     queryKey: ['staff-students'],
     queryFn: () => api('users/students'),
-    enabled: isStaff,
+    enabled: isStaff && (tab === 'attendance' || tab === 'results' || tab === 'legacy'),
   });
   const { data: summaries = [], refetch: refetchAttendance } = useQuery<AttendanceSummary[]>({
     queryKey: ['attendance-summary', user.username],
     queryFn: () => api<AttendanceSummary[]>('attendance/summary'),
+    enabled: tab === 'overview' || tab === 'attendance',
   });
   const { data: timetable = [], refetch: refetchTimetable } = useQuery<TimetableSlot[]>({
     queryKey: ['timetable', user.username],
     queryFn: () => api<TimetableSlot[]>('timetable'),
+    enabled: tab === 'overview' || tab === 'timetable',
   });
   const { data: assignments = [], refetch: refetchAssignments } = useQuery<AssignmentItem[]>({
     queryKey: ['assignments'],
     queryFn: () => api<AssignmentItem[]>('assignments'),
+    enabled: tab === 'overview' || tab === 'assignments',
   });
   const { data: submissions = [], refetch: refetchSubmissions } = useQuery<AssignmentSubmission[]>({
     queryKey: ['submissions', user.username],
     queryFn: () => api<AssignmentSubmission[]>('submissions'),
+    enabled: tab === 'overview' || tab === 'assignments',
   });
   const { data: results = [], refetch: refetchResults } = useQuery<ExamResult[]>({
     queryKey: ['results', user.username],
     queryFn: () => api<ExamResult[]>('results'),
+    enabled: tab === 'overview' || tab === 'results',
   });
   const { data: legacyRows = [], refetch: refetchLegacy } = useQuery<LegacyAcademicRecord[]>({
     queryKey: ['legacy-academic', user.username],
     queryFn: () => api<LegacyAcademicRecord[]>('academic'),
+    enabled: tab === 'legacy',
   });
 
   // Form States
@@ -117,6 +124,8 @@ export function AcademicModule({ user }: { user: User }) {
   const [legDetails, setLegDetails] = useState('');
   const [legStudent, setLegStudent] = useState('');
 
+  const [attPage, setAttPage] = useState(1);
+
   const notify = (msg: string) => {
     setErrorMsg('');
     setStatusMsg(msg);
@@ -127,58 +136,176 @@ export function AcademicModule({ user }: { user: User }) {
   };
 
   const tabs: Array<{ id: TabId; label: string; icon: React.ComponentType<{ className?: string }> }> = [
+    { id: 'overview', label: isStaff ? 'Task Desk' : 'Overview', icon: BookOpen },
     { id: 'attendance', label: 'Attendance', icon: ClipboardCheck },
     { id: 'timetable', label: 'Timetable', icon: CalendarClock },
     { id: 'assignments', label: 'Assignments', icon: FilePlus2 },
-    { id: 'results', label: 'Exam Results', icon: Award },
+    { id: 'results', label: 'Results', icon: Award },
     { id: 'subjects', label: 'Subjects', icon: BookOpen },
-    { id: 'legacy', label: 'Notes & Logs', icon: BookOpen },
+    { id: 'legacy', label: 'Logs', icon: BookOpen },
   ];
 
+  // Role-aware Overview computations from live MongoDB responses
+  const avgAttendance = summaries.length
+    ? Math.round(summaries.reduce((acc, s) => acc + Number(s.percentage || 0), 0) / summaries.length)
+    : 0;
+  const lowAttCount = summaries.filter((s) => s.below_threshold).length;
+  const myPendingAsgs = assignments.filter((a) => !submissions.some((s) => s.assignment_id === a._id));
+  const ungradedSubs = submissions.filter((s) => s.marks === null || s.marks === undefined);
+  const weekday = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][new Date().getDay()];
+  const todaysSlots = timetable.filter((t) => t.day === weekday);
+  const displaySlots = (todaysSlots.length ? todaysSlots : timetable).slice(0, 4);
+  const avgMarksPct = results.length
+    ? Math.round(results.reduce((a, r) => a + (r.max_marks ? (r.marks_obtained / r.max_marks) * 100 : 0), 0) / results.length)
+    : null;
+
   return (
-    <section className="flex flex-col gap-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
+    <section className="flex flex-col gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-2.5">
         <div>
-          <span className="font-mono text-[11px] font-bold uppercase tracking-widest text-accent-text">
+          <span className="font-mono text-[10px] font-bold uppercase tracking-widest text-accent-text">
             STRUCTURED ACADEMIC SUITE
           </span>
-          <h2 className="mt-1 text-2xl font-bold tracking-tight text-ink sm:text-3xl">
-            Academics &amp; student records
+          <h2 className="text-xl font-bold tracking-tight text-ink sm:text-2xl">
+            {isStaff ? 'Faculty & Academic Workspace' : 'Student Academic Workspace'}
           </h2>
         </div>
-        <div className="flex flex-wrap gap-2">
-          <Badge>{subjects.length} subjects</Badge>
-          <Badge variant="outline">{timetable.length} timetable slots</Badge>
+        <div className="flex flex-wrap gap-1.5">
+          {user.semester && <Badge variant="solid">{user.semester}{user.division ? ` · Div ${user.division}` : ''}</Badge>}
+          <Badge variant="outline">{subjects.length} subjects</Badge>
         </div>
       </div>
 
-      {/* Tab Switcher */}
-      <div className="flex flex-wrap gap-2" role="tablist" aria-label="Academic modules">
-        {tabs.map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            role="tab"
-            aria-selected={tab === t.id}
-            onClick={() => setTab(t.id)}
-            className={`studio-btn inline-flex items-center gap-2 border px-3.5 py-2 text-xs font-bold transition ${
-              tab === t.id
-                ? 'border-accent bg-accent text-white'
-                : 'border-line bg-surface text-ink hover:border-accent-text'
-            }`}
-          >
-            <t.icon className="h-3.5 w-3.5" />
-            {t.label}
-          </button>
-        ))}
-      </div>
+      {/* Compact Single-Row Scrollable Tab Switcher */}
+      <CompactTabs
+        ariaLabel="Academic modules"
+        active={tab}
+        onChange={setTab}
+        tabs={tabs}
+      />
 
       <StatusAlert kind="success" message={statusMsg} onClose={() => setStatusMsg('')} />
       <StatusAlert kind="error" message={errorMsg} onClose={() => setErrorMsg('')} />
 
+      {/* 0. COMPACT ROLE-AWARE OVERVIEW */}
+      {tab === 'overview' && (
+        <div className="flex flex-col gap-4">
+          <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
+            {isStaff ? (
+              <>
+                <button type="button" onClick={() => setTab('timetable')} className="studio-card border border-line bg-surface p-3 text-left shadow-xs hover:border-accent-text">
+                  <span className="text-[11px] font-semibold text-muted">Today / Total Classes</span>
+                  <div className="mt-0.5 text-xl font-extrabold text-ink">{todaysSlots.length} / {timetable.length}</div>
+                </button>
+                <button type="button" onClick={() => setTab('attendance')} className="studio-card border border-line bg-surface p-3 text-left shadow-xs hover:border-accent-text">
+                  <span className="text-[11px] font-semibold text-muted">Attendance Logs</span>
+                  <div className="mt-0.5 text-xl font-extrabold text-ink">{summaries.length}</div>
+                </button>
+                <button type="button" onClick={() => setTab('assignments')} className="studio-card border border-line bg-surface p-3 text-left shadow-xs hover:border-accent-text">
+                  <span className="text-[11px] font-semibold text-muted">Pending Grades</span>
+                  <div className="mt-0.5 text-xl font-extrabold text-accent-text">{ungradedSubs.length}</div>
+                </button>
+                <button type="button" onClick={() => setTab('results')} className="studio-card border border-line bg-surface p-3 text-left shadow-xs hover:border-accent-text">
+                  <span className="text-[11px] font-semibold text-muted">Result Entries</span>
+                  <div className="mt-0.5 text-xl font-extrabold text-ink">{results.length}</div>
+                </button>
+              </>
+            ) : (
+              <>
+                <button type="button" onClick={() => setTab('attendance')} className="studio-card border border-line bg-surface p-3 text-left shadow-xs hover:border-accent-text">
+                  <span className="text-[11px] font-semibold text-muted">Avg Attendance</span>
+                  <div className={`mt-0.5 text-xl font-extrabold ${lowAttCount > 0 ? 'text-amber-600' : 'text-accent-text'}`}>{avgAttendance}%</div>
+                </button>
+                <button type="button" onClick={() => setTab('results')} className="studio-card border border-line bg-surface p-3 text-left shadow-xs hover:border-accent-text">
+                  <span className="text-[11px] font-semibold text-muted">Exam Performance</span>
+                  <div className="mt-0.5 text-xl font-extrabold text-ink">{avgMarksPct !== null ? `${avgMarksPct}%` : '—'}</div>
+                </button>
+                <button type="button" onClick={() => setTab('subjects')} className="studio-card border border-line bg-surface p-3 text-left shadow-xs hover:border-accent-text">
+                  <span className="text-[11px] font-semibold text-muted">Subjects</span>
+                  <div className="mt-0.5 text-xl font-extrabold text-ink">{subjects.length}</div>
+                </button>
+                <button type="button" onClick={() => setTab('assignments')} className="studio-card border border-line bg-surface p-3 text-left shadow-xs hover:border-accent-text">
+                  <span className="text-[11px] font-semibold text-muted">Pending Tasks</span>
+                  <div className="mt-0.5 text-xl font-extrabold text-accent-text">{myPendingAsgs.length}</div>
+                </button>
+              </>
+            )}
+          </div>
+
+          <div className="studio-card border border-line bg-surface p-4 shadow-xs">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <CompactTabs
+                ariaLabel="Daily workspace breakdown"
+                active={overviewSubTab}
+                onChange={setOverviewSubTab}
+                tabs={[
+                  { id: 'today', label: todaysSlots.length ? `${weekday} Classes` : 'Classes Preview', badge: displaySlots.length },
+                  { id: 'tasks', label: isStaff ? 'Grading Queue' : 'Pending Tasks', badge: isStaff ? ungradedSubs.length : myPendingAsgs.length },
+                  { id: 'subjects', label: 'Attendance & Subjects', badge: summaries.length || subjects.length },
+                ]}
+              />
+            </div>
+
+            {overviewSubTab === 'today' && (
+              <div className="space-y-2">
+                {displaySlots.map((slot) => (
+                  <div key={slot._id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-bg px-3 py-2 text-xs">
+                    <div>
+                      <strong className="font-mono text-accent-text">{slot.subject_code}</strong> ·{' '}
+                      <span className="font-bold text-ink">{slot.day} {slot.start_time}–{slot.end_time}</span>
+                    </div>
+                    <span className="text-muted">Room {slot.room} · {slot.slot_type}</span>
+                  </div>
+                ))}
+                {!displaySlots.length && <p className="text-xs text-muted">No timetable slots configured yet.</p>}
+                <button type="button" onClick={() => setTab('timetable')} className="mt-1 inline-flex min-h-[44px] sm:min-h-[36px] items-center text-xs font-bold text-accent-text hover:underline">
+                  Open Full Timetable →
+                </button>
+              </div>
+            )}
+
+            {overviewSubTab === 'tasks' && (
+              <div className="space-y-2">
+                {(isStaff ? ungradedSubs : myPendingAsgs).slice(0, 4).map((item: any) => (
+                  <div key={item._id} className="flex items-center justify-between gap-2 rounded-xl border border-line bg-bg px-3 py-2 text-xs">
+                    <span className="truncate font-bold text-ink">
+                      {isStaff ? `Submission by ${item.student}` : `${item.subject_code}: ${item.title}`}
+                    </span>
+                    <Badge variant="warning">{isStaff ? 'Grade Now' : `Due ${item.due_date || 'TBA'}`}</Badge>
+                  </div>
+                ))}
+                {!(isStaff ? ungradedSubs : myPendingAsgs).length && (
+                  <p className="text-xs text-muted">{isStaff ? 'All submitted assignments are graded.' : 'Zero pending assignments right now.'}</p>
+                )}
+                <button type="button" onClick={() => setTab('assignments')} className="mt-1 inline-flex min-h-[44px] sm:min-h-[36px] items-center text-xs font-bold text-accent-text hover:underline">
+                  Open Assignments &amp; Submissions →
+                </button>
+              </div>
+            )}
+
+            {overviewSubTab === 'subjects' && (
+              <div className="space-y-2">
+                {summaries.slice(0, 5).map((s) => (
+                  <div key={`${s.student}-${s.subject_code}`} className="flex items-center justify-between gap-2 rounded-xl border border-line bg-bg px-3 py-2 text-xs">
+                    <span className="truncate font-semibold text-ink">
+                      <strong className="font-mono text-accent-text">{s.subject_code}</strong> {s.subject_name}
+                    </span>
+                    <Badge variant={s.below_threshold ? 'danger' : 'success'}>{s.percentage}%</Badge>
+                  </div>
+                ))}
+                {!summaries.length && <p className="text-xs text-muted">No attendance records recorded yet.</p>}
+                <button type="button" onClick={() => setTab('attendance')} className="mt-1 inline-flex min-h-[44px] sm:min-h-[36px] items-center text-xs font-bold text-accent-text hover:underline">
+                  Open Full Attendance →
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* 1. ATTENDANCE */}
       {tab === 'attendance' && (
-        <div className="flex flex-col gap-6">
+        <div className="flex flex-col gap-4">
           {isStaff && (
             <form
               onSubmit={async (e) => {
@@ -240,8 +367,14 @@ export function AcademicModule({ user }: { user: User }) {
             </form>
           )}
 
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
-            {summaries.map((s) => (
+          <PaginationBar
+            page={Math.min(attPage, Math.max(1, Math.ceil(summaries.length / 6)))}
+            totalItems={summaries.length}
+            pageSize={6}
+            onPageChange={setAttPage}
+          />
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
+            {summaries.slice((attPage - 1) * 6, attPage * 6).map((s) => (
               <div
                 key={`${s.student}-${s.subject_code}`}
                 className="studio-card flex flex-col gap-3 border border-line bg-surface p-5 shadow-xs"

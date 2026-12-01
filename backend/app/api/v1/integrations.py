@@ -419,3 +419,44 @@ def integration_audit_logs(u=Depends(require_admin)):
         if isinstance(r.get('created_at'), datetime):
             r['created_at'] = r['created_at'].isoformat()
     return rows
+
+
+class AdminTestEmailPayload(BaseModel):
+    recipient: str = Field(min_length=5, max_length=150)
+
+
+@router.get('/admin/integrations/email/status')
+def admin_email_status(u=Depends(require_admin)):
+    from app.security.email_service import get_email_provider_status
+
+    return get_email_provider_status()
+
+
+@router.post('/admin/integrations/email/test')
+def admin_send_test_email(data: AdminTestEmailPayload, u=Depends(require_admin)):
+    from app.security.email_service import send_transactional_email
+
+    res = send_transactional_email(
+        data.recipient.strip(),
+        'CSE-PORTAL Admin Test Delivery',
+        'This confirms your configured transactional email provider is active and able to dispatch verification codes.',
+    )
+    record_audit_log(
+        db,
+        u['username'],
+        u['role'],
+        'integration.email_test',
+        data.recipient.strip().lower(),
+        f'sent={res.sent} provider={res.provider}',
+    )
+    if not res.configured:
+        raise HTTPException(status_code=503, detail=res.detail)
+    if not res.sent:
+        raise HTTPException(status_code=502, detail=res.detail)
+    return {
+        'ok': True,
+        'provider': res.provider,
+        'source': res.source,
+        'from_address': res.from_address,
+        'message': res.detail,
+    }

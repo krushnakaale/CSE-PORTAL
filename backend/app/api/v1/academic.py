@@ -27,6 +27,63 @@ def _str_id(doc: dict) -> dict:
     return out
 
 
+def _student_allowed_subject_codes(u: dict) -> set[str] | None:
+    """Return allowed subject codes for student's verified semester & enrollments."""
+    sem = (u.get('semester') or '').strip()
+    if not sem:
+        return None
+    codes = {s['code'] for s in db.subjects.find({'semester': sem}, {'code': 1})}
+    if u.get('student_id'):
+        for enr in db.student_enrollments.find({'student_id': u['student_id']}, {'subject_code': 1}):
+            codes.add(enr['subject_code'])
+    return codes
+
+
+def _get_faculty_allocations(u: dict) -> list[dict]:
+    if u['role'] != 'faculty':
+        return []
+    return list(db.faculty_allocations.find({'faculty_username': u['username'], 'status': {'$ne': 'revoked'}}))
+
+
+def _assert_faculty_subject_scope(u: dict, subject_code: str, students: list[str] | None = None) -> None:
+    if u['role'] != 'faculty':
+        return
+    allocs = _get_faculty_allocations(u)
+    if not allocs:
+        if u.get('allocation_scoped'):
+            raise HTTPException(
+                status_code=403,
+                detail='No active teaching allocation assigned. Contact your HOD or Administrator.',
+            )
+        return
+    code_up = subject_code.strip().upper()
+    matching = [a for a in allocs if a['subject_code'] == code_up]
+    if not matching:
+        raise HTTPException(status_code=403, detail=f'Not allocated to teach subject {code_up}.')
+    if students:
+        allowed_scopes = {
+            (a.get('semester', ''), (a.get('division') or '').upper(), (a.get('batch') or '').upper())
+            for a in matching
+        }
+        stu_docs = list(db.users.find({'username': {'$in': students}, 'role': 'student'}, {'username': 1, 'semester': 1, 'division': 1, 'batch': 1}))
+        for sd in stu_docs:
+            s_sem = sd.get('semester', '')
+            s_div = (sd.get('division') or '').upper()
+            s_batch = (sd.get('batch') or '').upper()
+            if s_sem and s_div:
+                permitted = (
+                    (s_sem, s_div, '') in allowed_scopes
+                    or (s_sem, '', '') in allowed_scopes
+                    or (s_batch and (s_sem, s_div, s_batch) in allowed_scopes)
+                    or (not s_batch and any(sc[0] == s_sem and sc[1] == s_div for sc in allowed_scopes))
+                )
+                if not permitted:
+                    raise HTTPException(
+                        status_code=403,
+                        detail=f'Student "{sd["username"]}" ({s_sem} Div {s_div}) is outside your allocated division/semester.',
+                    )
+
+
 # ==============================================================================
 # Legacy compatibility CRUD (/api/academic)
 # ==============================================================================
@@ -109,7 +166,18 @@ def public_curriculum_catalog():
 
 @router.get('/subjects')
 def list_subjects(u=Depends(get_current_user)):
-    return [_str_id(s) for s in db.subjects.find().sort([('semester', 1), ('code', 1)])]
+    query: dict = {}
+    if u['role'] == 'student' and u.get('semester'):
+        allowed = _student_allowed_subject_codes(u)
+        if allowed is not None:
+            query['code'] = {'$in': sorted(allowed)}
+    elif u['role'] == 'faculty':
+        allocs = _get_faculty_allocations(u)
+        if allocs:
+            query['code'] = {'$in': sorted({a['subject_code'] for a in allocs})}
+        elif u.get('allocation_scoped'):
+            return []
+    return [_str_id(s) for s in db.subjects.find(query).sort([('semester', 1), ('code', 1)])]
 
 
 @router.post('/subjects')
@@ -148,6 +216,7 @@ def delete_subject(code: str, u=Depends(require_hod_or_admin)):
 @router.post('/attendance/mark')
 def mark_attendance_batch(data: AttendanceBatchRequest, u=Depends(require_staff)):
     subject_code = data.subject_code.strip().upper()
+    _assert_faculty_subject_scope(u, subject_code, [item.student.strip() for item in data.records])
     now = datetime.now(timezone.utc)
     valid_students = {
         row['username'] for row in db.users.find({'role': 'student'}, {'username': 1})
@@ -186,10 +255,15 @@ def mark_attendance_batch(data: AttendanceBatchRequest, u=Depends(require_staff)
 def attendance_summary(u=Depends(get_current_user), student: str | None = None):
     if u['role'] == 'student':
         match_stage: dict = {'student': u['username']}
+    elif u['role'] == 'faculty':
+        allocs = _get_faculty_allocations(u)
+        if not allocs and u.get('allocation_scoped'):
+            return []
+        match_stage = {'student': student.strip()} if student else {'marked_by': u['username']}
+        if allocs:
+            match_stage['subject_code'] = {'$in': sorted({a['subject_code'] for a in allocs})}
     elif student:
         match_stage = {'student': student.strip()}
-    elif u['role'] == 'faculty':
-        match_stage = {'marked_by': u['username']}
     else:
         match_stage = {}
 
@@ -242,7 +316,12 @@ def list_attendance_records(
     if u['role'] == 'student':
         query['student'] = u['username']
     elif u['role'] == 'faculty':
+        allocs = _get_faculty_allocations(u)
+        if not allocs and u.get('allocation_scoped'):
+            return []
         query['marked_by'] = u['username']
+        if allocs:
+            query['subject_code'] = {'$in': sorted({a['subject_code'] for a in allocs})}
     if subject_code:
         query['subject_code'] = subject_code.strip().upper()
     rows = db.attendance.find(query).sort([('date', -1), ('_id', -1)]).limit(min(limit, 300))
@@ -261,11 +340,22 @@ def list_timetable(u=Depends(get_current_user), semester: str | None = None):
         query['semester'] = semester
     elif u['role'] == 'student' and u.get('semester'):
         query['semester'] = u['semester']
+    elif u['role'] == 'faculty':
+        allocs = _get_faculty_allocations(u)
+        if allocs:
+            query['$or'] = [
+                {'faculty_username': u['username']},
+                {'subject_code': {'$in': sorted({a['subject_code'] for a in allocs})}},
+            ]
+        elif u.get('allocation_scoped'):
+            return []
     return [_str_id(slot) for slot in db.timetable.find(query).sort([('day', 1), ('start_time', 1)])]
 
 
 @router.post('/timetable')
 def create_timetable_slot(data: TimetableSlotCreate, u=Depends(require_staff)):
+    if u['role'] == 'faculty':
+        _assert_faculty_subject_scope(u, data.subject_code)
     if data.start_time >= data.end_time:
         raise HTTPException(status_code=422, detail='End time must be after start time')
 
@@ -326,14 +416,27 @@ def delete_timetable_slot(id: str, u=Depends(require_staff)):
 
 @router.get('/assignments')
 def list_assignments(u=Depends(get_current_user)):
-    rows = list(db.assignments.find().sort([('due_date', 1), ('_id', -1)]).limit(200))
+    query: dict = {}
+    if u['role'] == 'student':
+        allowed = _student_allowed_subject_codes(u)
+        if allowed is not None:
+            query['subject_code'] = {'$in': sorted(allowed)}
+    elif u['role'] == 'faculty':
+        allocs = _get_faculty_allocations(u)
+        if allocs:
+            query['subject_code'] = {'$in': sorted({a['subject_code'] for a in allocs})}
+        elif u.get('allocation_scoped'):
+            return []
+    rows = list(db.assignments.find(query).sort([('due_date', 1), ('_id', -1)]).limit(200))
     return [_str_id(a) for a in rows]
 
 
 @router.post('/assignments')
 def create_assignment(data: AssignmentCreate, u=Depends(require_staff)):
+    code = data.subject_code.strip().upper()
+    _assert_faculty_subject_scope(u, code)
     doc = {
-        'subject_code': data.subject_code.strip().upper(),
+        'subject_code': code,
         'title': data.title.strip(),
         'instructions': data.instructions.strip(),
         'due_date': data.due_date,
@@ -367,6 +470,9 @@ def submit_assignment(id: str, data: SubmissionCreate, u=Depends(get_current_use
     assignment = db.assignments.find_one({'_id': ObjectId(id)})
     if not assignment:
         raise HTTPException(status_code=404, detail='Assignment not found')
+    allowed = _student_allowed_subject_codes(u)
+    if allowed is not None and assignment['subject_code'] not in allowed:
+        raise HTTPException(status_code=403, detail='Assignment belongs to a different semester or un-enrolled subject')
 
     now = datetime.now(timezone.utc)
     today_str = now.strftime('%Y-%m-%d')
@@ -393,6 +499,14 @@ def list_submissions(u=Depends(get_current_user), assignment_id: str | None = No
     query: dict = {}
     if u['role'] == 'student':
         query['student'] = u['username']
+    elif u['role'] == 'faculty':
+        allocs = _get_faculty_allocations(u)
+        if allocs:
+            allowed_codes = sorted({a['subject_code'] for a in allocs})
+            a_ids = [str(a['_id']) for a in db.assignments.find({'subject_code': {'$in': allowed_codes}}, {'_id': 1})]
+            query['assignment_id'] = {'$in': a_ids}
+        elif u.get('allocation_scoped'):
+            return []
     if assignment_id:
         query['assignment_id'] = assignment_id
     rows = list(db.assignment_submissions.find(query).sort('submitted_at', -1).limit(300))
@@ -407,6 +521,8 @@ def grade_submission(id: str, data: SubmissionGrade, u=Depends(require_staff)):
     if not sub:
         raise HTTPException(status_code=404, detail='Submission not found')
     assignment = db.assignments.find_one({'_id': ObjectId(sub['assignment_id'])}) if ObjectId.is_valid(sub['assignment_id']) else None
+    if assignment:
+        _assert_faculty_subject_scope(u, assignment['subject_code'], [sub['student']])
     if assignment and data.marks > assignment.get('max_marks', 200):
         raise HTTPException(status_code=422, detail=f'Marks cannot exceed maximum marks ({assignment["max_marks"]})')
 
@@ -436,7 +552,12 @@ def list_results(u=Depends(get_current_user)):
     if u['role'] == 'student':
         query: dict = {'student': u['username'], 'published': True}
     elif u['role'] == 'faculty':
+        allocs = _get_faculty_allocations(u)
+        if not allocs and u.get('allocation_scoped'):
+            return []
         query = {'owner': u['username']}
+        if allocs:
+            query['subject_code'] = {'$in': sorted({a['subject_code'] for a in allocs})}
     else:
         query = {}
     return [_str_id(r) for r in db.results.find(query).sort([('semester', -1), ('_id', -1)]).limit(300)]
@@ -450,6 +571,7 @@ def create_or_update_result(data: ExamResultCreate, u=Depends(require_staff)):
     if not db.users.find_one({'username': sname, 'role': 'student'}):
         raise HTTPException(status_code=422, detail=f'Unknown student "{sname}"')
     code = data.subject_code.strip().upper()
+    _assert_faculty_subject_scope(u, code, [sname])
     pct = round((data.marks_obtained / data.max_marks) * 100, 1)
     grade = 'O' if pct >= 90 else 'A+' if pct >= 80 else 'A' if pct >= 70 else 'B+' if pct >= 60 else 'B' if pct >= 50 else 'P' if pct >= 40 else 'F'
     now = datetime.now(timezone.utc)

@@ -16,6 +16,7 @@ import { formatBytes } from '../../utils/contentParsers';
 import {
   Badge,
   ModalDialog,
+  PaginationBar,
   StatusAlert,
 } from '../../components/ui/UiPrimitives';
 
@@ -43,6 +44,7 @@ export function AdminStudio({ entries, onRefresh, onError }: AdminStudioProps) {
   const [filterSection, setFilterSection] = useState('All');
   const [filterStatus, setFilterStatus] = useState<'all' | 'published' | 'draft'>('all');
   const [search, setSearch] = useState('');
+  const [cmsPage, setCmsPage] = useState(1);
 
   // Media Upload state
   const [mediaTitle, setMediaTitle] = useState('');
@@ -372,9 +374,16 @@ export function AdminStudio({ entries, onRefresh, onError }: AdminStudioProps) {
         </select>
       </div>
 
+      <PaginationBar
+        page={Math.min(cmsPage, Math.max(1, Math.ceil(filtered.length / 6)))}
+        totalItems={filtered.length}
+        pageSize={6}
+        onPageChange={setCmsPage}
+      />
+
       {/* Entries Grid */}
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-        {filtered.map((e) => (
+      <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2 xl:grid-cols-3">
+        {filtered.slice((cmsPage - 1) * 6, cmsPage * 6).map((e) => (
           <article
             key={e.id}
             className="studio-card flex flex-col border border-line bg-surface p-5 shadow-xs transition hover:border-accent/50"

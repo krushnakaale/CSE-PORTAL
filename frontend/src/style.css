@@ -27,6 +27,16 @@
   --radius-card: 12px;
   --radius-btn: 8px;
   --radius-input: 8px;
+  --space-page-y: clamp(0.65rem, 1.8vw, 1.75rem);
+  --space-section-gap: clamp(0.65rem, 1.6vw, 1.35rem);
+  --space-card-pad: clamp(0.65rem, 1.5vw, 1.125rem);
+  --motion-route: 280ms;
+  --motion-tab: 200ms;
+  --motion-btn: 150ms;
+  --motion-dropdown: 200ms;
+  --motion-reveal: 340ms;
+  --motion-hero: 480ms;
+  --motion-orbit: 26s;
   --shadow: 0 12px 36px rgba(15, 23, 42, 0.06);
   color-scheme: light;
 }
@@ -175,8 +185,147 @@
   border-radius: var(--radius-card);
 }
 
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+    scroll-padding-top: 72px;
+  }
+}
+
+@keyframes routeStageEnter {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes tabStageEnter {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes investigationEnter {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes heroStageEnter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes orbitSpinCw {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes orbitSpinCcw {
+  from {
+    transform: rotate(360deg);
+  }
+  to {
+    transform: rotate(0deg);
+  }
+}
+
+@keyframes holoPulse {
+  0%,
+  100% {
+    opacity: 0.78;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+.route-stage {
+  animation: routeStageEnter var(--motion-route) cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.tab-stage {
+  animation: tabStageEnter var(--motion-tab) cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.investigation-stage {
+  animation: investigationEnter 270ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform, opacity;
+}
+
+.hero-stage {
+  animation: heroStageEnter var(--motion-hero) cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.reveal-stage {
+  animation: routeStageEnter var(--motion-reveal) cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.holo-orbit-cw {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: orbitSpinCw var(--motion-orbit) linear infinite;
+}
+
+.holo-orbit-ccw {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: orbitSpinCcw 20s linear infinite;
+}
+
+.holo-pulse {
+  animation: holoPulse 4s ease-in-out infinite;
+}
+
+.hologram-paused * {
+  animation-play-state: paused !important;
+}
+
 .studio-btn {
   border-radius: var(--radius-btn);
+  transition:
+    transform var(--motion-btn) ease,
+    filter var(--motion-btn) ease,
+    border-color var(--motion-btn) ease,
+    background-color var(--motion-btn) ease,
+    color var(--motion-btn) ease;
+}
+
+.studio-btn:active:not(:disabled) {
+  transform: scale(0.985);
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
 }
 
 @media (prefers-reduced-motion: reduce) {
