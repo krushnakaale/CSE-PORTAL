@@ -49,7 +49,6 @@ class SystemSettingsUpdatePayload(BaseModel):
     session_ttl_hours: int = Field(default=8, ge=1, le=72)
     session_idle_minutes: int = Field(default=60, ge=10, le=240)
 
-    student_signup_enabled: bool = True
     require_student_approval: bool = True
     require_admin_hod_mfa_notice: bool = True
     allow_optional_user_mfa: bool = True
@@ -135,7 +134,6 @@ def update_system_settings(data: SystemSettingsUpdatePayload, u=Depends(require_
         'password_recovery_enabled': data.password_recovery_enabled,
         'session_ttl_hours': data.session_ttl_hours,
         'session_idle_minutes': data.session_idle_minutes,
-        'student_signup_enabled': data.student_signup_enabled,
         'require_student_approval': data.require_student_approval,
         'require_admin_hod_mfa_notice': data.require_admin_hod_mfa_notice,
         'allow_optional_user_mfa': data.allow_optional_user_mfa,

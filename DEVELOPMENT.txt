@@ -1744,6 +1744,14 @@ CSE-PORTAL may be considered release-ready only when:
 
 ---
 
+2026-12-07 UPGRADE AND DEMONSTRATION DATA
+
+- Security, academic access and responsive changes are documented in
+  docs/MASTER_UPDATE_REPORT.md and its linked audits.
+- The demo generator defaults to dry-run and targets cse_portal_demo.
+  It supports small and full profiles, demo-only reset and Excel exports.
+  See docs/DEMO_DATA_REPORT.md for counts, commands and account identifiers.
+
 END OF DEVELOPMENT REPORT
 
 CSE-PORTAL

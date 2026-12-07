@@ -1,6 +1,6 @@
 from datetime import datetime, timedelta, timezone
 from fastapi import Depends, HTTPException, Request
-from app.core.config import SEMESTER_YEAR_MAP, SESSION_IDLE_MINUTES
+from app.core.config import REQUIRE_PRIVILEGED_MFA, SEMESTER_YEAR_MAP, SESSION_IDLE_MINUTES
 from app.database.mongo import db
 from app.security.auth import digest_token
 
@@ -10,6 +10,20 @@ DEFAULT_NOTIFICATION_PREFS = {
     'event_reminders': True,
     'notice_digest': True,
 }
+
+MFA_ENROLLMENT_ENDPOINTS = {
+    ('GET', '/me'),
+    ('GET', '/profile'),
+    ('GET', '/preferences'),
+    ('GET', '/auth/mfa/status'),
+    ('POST', '/auth/mfa/enroll'),
+    ('POST', '/auth/mfa/activate'),
+    ('POST', '/auth/logout-all'),
+}
+
+
+def needs_mfa_enrollment(user: dict) -> bool:
+    return REQUIRE_PRIVILEGED_MFA and user['role'] in ('admin', 'hod') and not user.get('mfa_enabled')
 
 BLOCKED_STATUS_MESSAGES = {
     'pending_activation': 'Account requires first-login email OTP activation and password setup.',
@@ -114,6 +128,11 @@ def get_current_user(request: Request):
     if not valid_row or not user:
         code = 403 if err in BLOCKED_STATUS_MESSAGES.values() or 'not active' in err else 401
         raise HTTPException(status_code=code, detail=err)
+
+    if needs_mfa_enrollment(user):
+        path = request.url.path.removeprefix('/api').removeprefix('/v1')
+        if (request.method, path) not in MFA_ENROLLMENT_ENDPOINTS:
+            raise HTTPException(status_code=403, detail='Set up multi-factor authentication to access this workspace.')
 
     request.state.session_doc = valid_row
     return user
@@ -221,6 +240,7 @@ def serialize_user(u: dict) -> dict:
         'professional_achievements': u.get('professional_achievements', ''),
         'allocation_scoped': bool(u.get('allocation_scoped', False)),
         'mfa_enabled': bool(u.get('mfa_enabled', False)),
+        'mfa_enrollment_required': needs_mfa_enrollment(u),
         'mfa_required': u['role'] in ('admin', 'hod'),
         'social_links': social,
         'notification_prefs': notif,

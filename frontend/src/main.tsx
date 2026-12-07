@@ -203,7 +203,7 @@ function RouteController({
             <Route path="/contact" element={<ContactPage entries={entries} />} />
             <Route path="/auth" element={<AuthWorkspace onLogin={onUserChange} />} />
             <Route path="/login" element={<Navigate to="/auth?mode=login" replace />} />
-            <Route path="/signup" element={<Navigate to="/auth?mode=signup" replace />} />
+            <Route path="/signup" element={<Navigate to="/auth?mode=activate" replace />} />
             <Route path="/forgot-password" element={<Navigate to="/auth?mode=forgot" replace />} />
             <Route
               path="/reset-password"

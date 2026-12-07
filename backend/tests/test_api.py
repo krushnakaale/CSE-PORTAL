@@ -2,9 +2,6 @@ import os
 import sys
 from pathlib import Path
 
-os.environ['MONGODB_DATABASE'] = 'cse_portal_test'
-os.environ['APP_ORIGIN'] = 'http://127.0.0.1:5173'
-os.environ['API_KEYS_MASTER_KEY'] = 'unit-test-master-encryption-key-32bytes-minimum!!'
 
 BACKEND_ROOT = Path(__file__).resolve().parents[1]
 if str(BACKEND_ROOT) not in sys.path:
@@ -21,8 +18,8 @@ HEADERS = {'Origin': 'http://127.0.0.1:5173'}
 
 
 @pytest.fixture(scope='module', autouse=True)
-def setup_test_db():
-    client.drop_database('cse_portal_test')
+def setup_test_db(isolated_database):
+    client.drop_database(db.name)
     init_db()
     for role in ('admin', 'hod', 'faculty', 'student'):
         db.users.insert_one(
@@ -48,7 +45,7 @@ def setup_test_db():
         }
     )
     yield
-    client.drop_database('cse_portal_test')
+    client.drop_database(db.name)
 
 
 def login_client(username: str, password: str = 'TestPass123456') -> TestClient:
@@ -68,7 +65,7 @@ def test_health_and_origin_guard():
     assert stats.status_code == 200
     sjson = stats.json()
     assert {'faculty_count', 'courses_count', 'labs_count', 'projects_count', 'published_total'} <= set(sjson.keys())
-    assert sjson['faculty_count'] >= 1
+    assert sjson['faculty_count'] == 0
 
     bad = c.post(
         '/api/v1/enquiries',
@@ -215,6 +212,79 @@ def test_results_draft_isolation():
     visible = stu_c.get('/api/v1/results').json()
     assert len(visible) == 1
     assert visible[0]['grade'] == 'A+'
+    changes = {
+        'student': 'student',
+        'semester': 'Semester VI',
+        'subject_code': 'CS302',
+        'exam_type': 'Mid-Sem',
+        'marks_obtained': 27,
+        'max_marks': 30,
+    }
+    assert fac_c.post('/api/v1/results', json={**changes, 'published': True}, headers=HEADERS).status_code == 403
+    assert fac_c.post('/api/v1/results', json={**changes, 'published': False}, headers=HEADERS).status_code == 409
+    assert fac_c.delete(f'/api/v1/results/{rid}', headers=HEADERS).status_code == 404
+
+
+def test_svg_upload_and_legacy_svg_serving_rejected():
+    from app.core.config import PUBLIC_STORAGE_DIR
+
+    c = login_client('admin')
+    svg = b'<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"/>'
+    res = c.post('/api/v1/media/upload', headers=HEADERS,
+                 files={'file': ('diagram.SVG', svg, 'image/svg+xml')})
+    assert res.status_code == 422
+    legacy = PUBLIC_STORAGE_DIR / 'legacy.svg'
+    legacy.write_bytes(svg)
+    try:
+        assert c.get('/api/v1/media/file/legacy.svg').status_code == 404
+    finally:
+        legacy.unlink()
+
+
+def test_official_content_import_stays_draft_and_rejects_duplicates():
+    path = '/api/v1/admin/content/official-sources'
+    source_key = 'department-history'
+    assert login_client('student').get(path).status_code == 403
+    admin = login_client('admin')
+    preview = admin.get(path)
+    assert preview.status_code == 200
+    assert any(item['key'] == source_key and item['existing_id'] is None for item in preview.json())
+    imported = admin.post(f'{path}/{source_key}', headers=HEADERS)
+    assert imported.status_code == 201
+    entry = imported.json()
+    assert entry['published'] is False
+    assert entry['official_source']['key'] == source_key
+    assert all(row['id'] != entry['id'] for row in admin.get('/api/v1/content').json())
+    assert admin.post(f'{path}/{source_key}', headers=HEADERS).status_code == 409
+    assert admin.get(f"/api/v1/admin/content/{entry['id']}/revisions").json()[0]['action'] == 'official_import'
+
+
+def test_privileged_mfa_blocks_workspace_before_enrollment(monkeypatch):
+    monkeypatch.setattr('app.dependencies.auth.REQUIRE_PRIVILEGED_MFA', True)
+    for role in ('admin', 'hod'):
+        session = login_client(role)
+        assert session.get('/api/v1/me').json()['mfa_enrollment_required'] is True
+        assert session.get('/api/analytics/overview').status_code == 403
+        assert session.get('/api/v1/auth/mfa/status').status_code == 200
+        assert session.post('/api/v1/auth/mfa/enroll', headers=HEADERS).status_code == 200
+
+
+def test_name_correction_only_applies_after_admin_reauthentication():
+    student = login_client('student')
+    target = '/api/v1/admin/users/student/name-corrections'
+    assert student.get(target).status_code == 403
+    proposed = student.post('/api/v1/profile/name-correction-request',
+                            json={'requested_name': 'Verified Student Name'}, headers=HEADERS)
+    assert proposed.status_code == 200
+    request_id = proposed.json()['request_id']
+    admin = login_client('admin')
+    assert any(row['request_id'] == request_id for row in admin.get(target).json())
+    review = f'{target}/{request_id}?decision=approve'
+    assert admin.patch(review, headers=HEADERS).status_code == 428
+    assert admin.post('/api/v1/auth/reauthenticate', json={'password': 'TestPass123456'}, headers=HEADERS).status_code == 200
+    assert admin.patch(review, headers=HEADERS).json()['status'] == 'approved'
+    assert student.get('/api/v1/profile').json()['full_name'] == 'Verified Student Name'
+    assert admin.patch(review, headers=HEADERS).status_code == 409
 
 
 def test_upload_validation_and_traversal_block():

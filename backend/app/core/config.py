@@ -9,6 +9,7 @@ load_dotenv(BACKEND_DIR / '.env')
 
 MONGODB_URI = os.getenv('MONGODB_URI', 'mongodb://127.0.0.1:27017')
 MONGODB_DATABASE = os.getenv('MONGODB_DATABASE', 'cse_portal')
+DEMO_DATABASE_NAME = 'cse_portal_demo'
 COOKIE_SECURE = os.getenv('COOKIE_SECURE', 'false').lower() == 'true'
 # Local Vite stays the default only for development; hosted HTTPS must use an exact origin.
 APP_ORIGIN = os.getenv('APP_ORIGIN', '' if COOKIE_SECURE else 'http://127.0.0.1:5173')
@@ -22,7 +23,7 @@ SESSION_IDLE_MINUTES = int(os.getenv('SESSION_IDLE_MINUTES', '60'))
 EMAIL_FROM = (os.getenv('EMAIL_FROM') or os.getenv('SMTP_FROM') or 'noreply@cse-portal.example.com').strip()
 PUBLIC_PORTAL_URL = (os.getenv('PUBLIC_PORTAL_URL') or RENDER_EXTERNAL_URL or APP_ORIGIN.split(',')[0].strip() or 'http://127.0.0.1:5173').rstrip('/')
 DEPARTMENT_NAME = os.getenv('DEPARTMENT_NAME', 'Computer Science & Engineering')
-REQUIRE_PRIVILEGED_MFA = os.getenv('REQUIRE_PRIVILEGED_MFA', 'false').lower() == 'true'
+REQUIRE_PRIVILEGED_MFA = COOKIE_SECURE or os.getenv('REQUIRE_PRIVILEGED_MFA', 'true').lower() == 'true'
 
 SEMESTER_YEAR_MAP: dict[int, str] = {
     1: 'First Year',
@@ -36,17 +37,19 @@ SEMESTER_YEAR_MAP: dict[int, str] = {
 }
 ACTIVE_REG_SEMESTERS: tuple[int, ...] = (3, 4, 5, 6, 7, 8)
 
-STORAGE_DIR = ROOT_DIR / 'storage'
+DEFAULT_STORAGE_DIR = ROOT_DIR / 'storage'
+if MONGODB_DATABASE == DEMO_DATABASE_NAME:
+    DEFAULT_STORAGE_DIR /= 'demo'
+STORAGE_DIR = Path(os.getenv('PORTAL_STORAGE_DIR') or DEFAULT_STORAGE_DIR)
 PUBLIC_STORAGE_DIR = STORAGE_DIR / 'public'
 PRIVATE_STORAGE_DIR = STORAGE_DIR / 'private'
 TEMP_STORAGE_DIR = STORAGE_DIR / 'temporary'
 
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024  # 10 MB limit per upload
-ALLOWED_UPLOAD_EXTENSIONS = {'.png', '.jpg', '.jpeg', '.webp', '.svg', '.pdf'}
+ALLOWED_UPLOAD_EXTENSIONS = {'.png', '.jpg', '.jpeg', '.webp', '.pdf'}
 ALLOWED_UPLOAD_MIMES = {
     'image/png',
     'image/jpeg',
     'image/webp',
-    'image/svg+xml',
     'application/pdf',
 }

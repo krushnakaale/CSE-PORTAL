@@ -1,75 +1,10 @@
 from datetime import datetime, timezone
-from fastapi import APIRouter, Depends, HTTPException
-from pymongo import ReturnDocument
+from fastapi import APIRouter, Depends
 from app.database.mongo import db
 from app.dependencies.auth import require_admin, require_hod_or_admin
-from app.schemas.portal import ThemeStudioPayload
 from app.security.auth import record_audit_log
 
-router = APIRouter(tags=['Themes & Analytics'])
-
-
-def _clean_theme(doc: dict | None) -> dict | None:
-    if not doc:
-        return None
-    out = {k: v for k, v in doc.items() if k != '_id'}
-    if isinstance(out.get('updated_at'), datetime):
-        out['updated_at'] = out['updated_at'].isoformat()
-    return out
-
-
-@router.get('/themes/published')
-def get_published_theme():
-    doc = db.themes.find_one({'published': True})
-    return {'theme': _clean_theme(doc)}
-
-
-@router.get('/admin/themes')
-def list_themes(u=Depends(require_admin)):
-    rows = list(db.themes.find().sort('updated_at', -1))
-    return [_clean_theme(r) for r in rows]
-
-
-@router.post('/admin/themes')
-def save_theme_draft(data: ThemeStudioPayload, u=Depends(require_admin)):
-    now = datetime.now(timezone.utc)
-    doc = db.themes.find_one_and_update(
-        {'slug': data.slug},
-        {
-            '$set': {
-                **data.model_dump(),
-                'updated_by': u['username'],
-                'updated_at': now,
-            },
-            '$setOnInsert': {'published': False, 'created_at': now},
-        },
-        upsert=True,
-        return_document=ReturnDocument.AFTER,
-    )
-    record_audit_log(db, u['username'], u['role'], 'theme.save', data.slug, data.name)
-    return _clean_theme(doc)
-
-
-@router.post('/admin/themes/{slug}/publish')
-def publish_theme(slug: str, u=Depends(require_admin)):
-    target = db.themes.find_one({'slug': slug})
-    if not target:
-        raise HTTPException(status_code=404, detail='Theme preset not found')
-    db.themes.update_many({}, {'$set': {'published': False}})
-    updated = db.themes.find_one_and_update(
-        {'slug': slug},
-        {'$set': {'published': True, 'updated_at': datetime.now(timezone.utc)}},
-        return_document=ReturnDocument.AFTER,
-    )
-    record_audit_log(db, u['username'], u['role'], 'theme.publish', slug)
-    return _clean_theme(updated)
-
-
-@router.post('/admin/themes/reset')
-def reset_published_theme(u=Depends(require_admin)):
-    db.themes.update_many({}, {'$set': {'published': False}})
-    record_audit_log(db, u['username'], u['role'], 'theme.reset', 'default')
-    return {'ok': True}
+router = APIRouter(tags=['Administration & Analytics'])
 
 
 @router.get('/analytics/overview')

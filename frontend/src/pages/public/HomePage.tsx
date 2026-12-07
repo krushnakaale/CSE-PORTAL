@@ -95,7 +95,7 @@ export function HomePage({ entries, user = null }: { entries: Entry[]; user?: Us
   const aboutSummary =
     aboutRows.find((e) => e.id !== vmEntry?.id)?.body ||
     vmEntry?.body ||
-    'TGPCET Computer Science & Engineering blends algorithmic rigor with AI systems, cloud engineering, and industry-aligned laboratories.';
+    'TGPCET began offering B.Tech. Computer Science and Engineering in 2007–08 and launched its M.Tech. programme in 2011–12.';
   const hodEntry = (byCategory['HOD Desk'] || [])[0];
 
   // Genuine MongoDB counts (never hardcoded fallbacks)

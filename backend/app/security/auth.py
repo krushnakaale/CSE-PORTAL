@@ -137,12 +137,6 @@ def validate_file_magic(ext: str, content: bytes) -> None:
         raise HTTPException(status_code=422, detail='Invalid JPEG file signature')
     if ext == '.webp' and (len(content) < 12 or content[:4] != b'RIFF' or content[8:12] != b'WEBP'):
         raise HTTPException(status_code=422, detail='Invalid WebP file signature')
-    if ext == '.svg':
-        head = content[:2048].decode('utf-8', errors='ignore').lower()
-        if '<svg' not in head:
-            raise HTTPException(status_code=422, detail='Invalid SVG markup')
-        if '<script' in head or 'onload=' in head or 'onerror=' in head:
-            raise HTTPException(status_code=422, detail='Unsafe script content in SVG is rejected')
 
 
 def safe_resolve_in_dir(base_dir: Path, filename: str) -> Path:

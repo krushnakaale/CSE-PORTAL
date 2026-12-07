@@ -2,6 +2,7 @@ from datetime import datetime, timezone
 from bson import ObjectId
 from fastapi import APIRouter, Depends, HTTPException
 from pymongo import ReturnDocument
+from pymongo.errors import DuplicateKeyError
 from app.database.mongo import db
 from app.dependencies.auth import get_current_user, require_hod_or_admin, require_staff
 from app.schemas.portal import (
@@ -43,6 +44,29 @@ def _get_faculty_allocations(u: dict) -> list[dict]:
     if u['role'] != 'faculty':
         return []
     return list(db.faculty_allocations.find({'faculty_username': u['username'], 'status': {'$ne': 'revoked'}}))
+
+
+def _student_cohort_query(user: dict) -> dict:
+    scope = {}
+    for field in ('semester', 'division', 'batch', 'academic_year'):
+        if user.get(field):
+            scope[field] = {'$in': [user[field], '', None]}
+    return scope
+
+
+def _student_assignment_query(user: dict) -> dict:
+    query = {**_student_cohort_query(user), 'published': {'$ne': False}, 'status': {'$ne': 'draft'}}
+    allowed = _student_allowed_subject_codes(user)
+    if allowed is not None:
+        query['subject_code'] = {'$in': list(allowed)}
+    return query
+
+
+def _faculty_assignment_query(user: dict, allocations: list[dict]) -> dict:
+    query = {'subject_code': {'$in': sorted({row['subject_code'] for row in allocations})}}
+    if user.get('allocation_scoped'):
+        query['faculty_username'] = user['username']
+    return query
 
 
 def _assert_faculty_subject_scope(u: dict, subject_code: str, students: list[str] | None = None) -> None:
@@ -260,6 +284,8 @@ def attendance_summary(u=Depends(get_current_user), student: str | None = None):
         if not allocs and u.get('allocation_scoped'):
             return []
         match_stage = {'student': student.strip()} if student else {'marked_by': u['username']}
+        if u.get('allocation_scoped'):
+            match_stage['marked_by'] = u['username']
         if allocs:
             match_stage['subject_code'] = {'$in': sorted({a['subject_code'] for a in allocs})}
     elif student:
@@ -323,7 +349,10 @@ def list_attendance_records(
         if allocs:
             query['subject_code'] = {'$in': sorted({a['subject_code'] for a in allocs})}
     if subject_code:
-        query['subject_code'] = subject_code.strip().upper()
+        code = subject_code.strip().upper()
+        if 'subject_code' in query and code not in query['subject_code']['$in']:
+            return []
+        query['subject_code'] = code
     rows = db.attendance.find(query).sort([('date', -1), ('_id', -1)]).limit(min(limit, 300))
     return [_str_id(r) for r in rows]
 
@@ -336,19 +365,25 @@ def list_attendance_records(
 @router.get('/timetable')
 def list_timetable(u=Depends(get_current_user), semester: str | None = None):
     query: dict = {}
-    if semester:
-        query['semester'] = semester
-    elif u['role'] == 'student' and u.get('semester'):
-        query['semester'] = u['semester']
+    if u['role'] == 'student':
+        if semester and u.get('semester') and semester != u['semester']:
+            return []
+        query.update(_student_cohort_query(u))
     elif u['role'] == 'faculty':
         allocs = _get_faculty_allocations(u)
         if allocs:
-            query['$or'] = [
-                {'faculty_username': u['username']},
-                {'subject_code': {'$in': sorted({a['subject_code'] for a in allocs})}},
-            ]
+            if u.get('allocation_scoped'):
+                query['faculty_username'] = u['username']
+                query['subject_code'] = {'$in': sorted({a['subject_code'] for a in allocs})}
+            else:
+                query['$or'] = [
+                    {'faculty_username': u['username']},
+                    {'subject_code': {'$in': sorted({a['subject_code'] for a in allocs})}},
+                ]
         elif u.get('allocation_scoped'):
             return []
+    if semester:
+        query['semester'] = semester
     return [_str_id(slot) for slot in db.timetable.find(query).sort([('day', 1), ('start_time', 1)])]
 
 
@@ -418,13 +453,11 @@ def delete_timetable_slot(id: str, u=Depends(require_staff)):
 def list_assignments(u=Depends(get_current_user)):
     query: dict = {}
     if u['role'] == 'student':
-        allowed = _student_allowed_subject_codes(u)
-        if allowed is not None:
-            query['subject_code'] = {'$in': sorted(allowed)}
+        query.update(_student_assignment_query(u))
     elif u['role'] == 'faculty':
         allocs = _get_faculty_allocations(u)
         if allocs:
-            query['subject_code'] = {'$in': sorted({a['subject_code'] for a in allocs})}
+            query.update(_faculty_assignment_query(u, allocs))
         elif u.get('allocation_scoped'):
             return []
     rows = list(db.assignments.find(query).sort([('due_date', 1), ('_id', -1)]).limit(200))
@@ -470,9 +503,8 @@ def submit_assignment(id: str, data: SubmissionCreate, u=Depends(get_current_use
     assignment = db.assignments.find_one({'_id': ObjectId(id)})
     if not assignment:
         raise HTTPException(status_code=404, detail='Assignment not found')
-    allowed = _student_allowed_subject_codes(u)
-    if allowed is not None and assignment['subject_code'] not in allowed:
-        raise HTTPException(status_code=403, detail='Assignment belongs to a different semester or un-enrolled subject')
+    if not db.assignments.find_one({'_id': assignment['_id'], **_student_assignment_query(u)}, {'_id': 1}):
+        raise HTTPException(status_code=403, detail='Assignment is unavailable for your cohort.')
 
     now = datetime.now(timezone.utc)
     today_str = now.strftime('%Y-%m-%d')
@@ -502,13 +534,15 @@ def list_submissions(u=Depends(get_current_user), assignment_id: str | None = No
     elif u['role'] == 'faculty':
         allocs = _get_faculty_allocations(u)
         if allocs:
-            allowed_codes = sorted({a['subject_code'] for a in allocs})
-            a_ids = [str(a['_id']) for a in db.assignments.find({'subject_code': {'$in': allowed_codes}}, {'_id': 1})]
+            a_ids = [str(a['_id']) for a in db.assignments.find(_faculty_assignment_query(u, allocs), {'_id': 1})]
             query['assignment_id'] = {'$in': a_ids}
         elif u.get('allocation_scoped'):
             return []
     if assignment_id:
-        query['assignment_id'] = assignment_id
+        if 'assignment_id' in query:
+            query['assignment_id']['$eq'] = assignment_id
+        else:
+            query['assignment_id'] = assignment_id
     rows = list(db.assignment_submissions.find(query).sort('submitted_at', -1).limit(300))
     return [_str_id(s) for s in rows]
 
@@ -521,9 +555,12 @@ def grade_submission(id: str, data: SubmissionGrade, u=Depends(require_staff)):
     if not sub:
         raise HTTPException(status_code=404, detail='Submission not found')
     assignment = db.assignments.find_one({'_id': ObjectId(sub['assignment_id'])}) if ObjectId.is_valid(sub['assignment_id']) else None
-    if assignment:
-        _assert_faculty_subject_scope(u, assignment['subject_code'], [sub['student']])
-    if assignment and data.marks > assignment.get('max_marks', 200):
+    if not assignment:
+        raise HTTPException(status_code=404, detail='Assignment not found')
+    _assert_faculty_subject_scope(u, assignment['subject_code'], [sub['student']])
+    if u['role'] == 'faculty' and u.get('allocation_scoped') and assignment['faculty_username'] != u['username']:
+        raise HTTPException(status_code=403, detail='Only the assigned faculty member can grade this submission.')
+    if data.marks > assignment.get('max_marks', 200):
         raise HTTPException(status_code=422, detail=f'Marks cannot exceed maximum marks ({assignment["max_marks"]})')
 
     updated = db.assignment_submissions.find_one_and_update(
@@ -565,6 +602,9 @@ def list_results(u=Depends(get_current_user)):
 
 @router.post('/results')
 def create_or_update_result(data: ExamResultCreate, u=Depends(require_staff)):
+    faculty_draft = u['role'] == 'faculty'
+    if faculty_draft and data.published:
+        raise HTTPException(status_code=403, detail='A department administrator or HOD must publish results.')
     if data.marks_obtained > data.max_marks:
         raise HTTPException(status_code=422, detail='Marks obtained cannot exceed maximum marks')
     sname = data.student.strip()
@@ -575,23 +615,29 @@ def create_or_update_result(data: ExamResultCreate, u=Depends(require_staff)):
     pct = round((data.marks_obtained / data.max_marks) * 100, 1)
     grade = 'O' if pct >= 90 else 'A+' if pct >= 80 else 'A' if pct >= 70 else 'B+' if pct >= 60 else 'B' if pct >= 50 else 'P' if pct >= 40 else 'F'
     now = datetime.now(timezone.utc)
-    doc = db.results.find_one_and_update(
-        {'student': sname, 'semester': data.semester.strip(), 'subject_code': code, 'exam_type': data.exam_type},
-        {
-            '$set': {
-                'marks_obtained': data.marks_obtained,
-                'max_marks': data.max_marks,
-                'percentage': pct,
-                'grade': grade,
-                'published': bool(data.published),
-                'owner': u['username'],
-                'updated_at': now,
+    query = {'student': sname, 'semester': data.semester.strip(), 'subject_code': code, 'exam_type': data.exam_type}
+    if faculty_draft:
+        query.update({'owner': u['username'], 'published': {'$ne': True}})
+    try:
+        doc = db.results.find_one_and_update(
+            query,
+            {
+                '$set': {
+                    'marks_obtained': data.marks_obtained,
+                    'max_marks': data.max_marks,
+                    'percentage': pct,
+                    'grade': grade,
+                    'published': bool(data.published),
+                    'owner': u['username'],
+                    'updated_at': now,
+                },
+                '$setOnInsert': {'created_at': now},
             },
-            '$setOnInsert': {'created_at': now},
-        },
-        upsert=True,
-        return_document=ReturnDocument.AFTER,
-    )
+            upsert=True,
+            return_document=ReturnDocument.AFTER,
+        )
+    except DuplicateKeyError as exc:
+        raise HTTPException(status_code=409, detail='An existing result prevents this update. Contact your department.') from exc
     record_audit_log(db, u['username'], u['role'], 'result.upsert', f'{sname}:{code}', f'published={data.published}')
     return _str_id(doc)
 
@@ -607,6 +653,7 @@ def toggle_result_publish(id: str, published: bool, u=Depends(require_hod_or_adm
     )
     if not doc:
         raise HTTPException(status_code=404, detail='Result not found')
+    record_audit_log(db, u['username'], u['role'], 'result.publish', id, f'published={published}')
     return _str_id(doc)
 
 
@@ -616,7 +663,7 @@ def delete_result(id: str, u=Depends(require_staff)):
         raise HTTPException(status_code=404, detail='Result not found')
     query: dict = {'_id': ObjectId(id)}
     if u['role'] == 'faculty':
-        query['owner'] = u['username']
+        query.update({'owner': u['username'], 'published': {'$ne': True}})
     if not db.results.delete_one(query).deleted_count:
         raise HTTPException(status_code=404, detail='Result not found')
     return {'ok': True}

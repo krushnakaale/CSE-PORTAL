@@ -11,7 +11,6 @@ import {
   KeyRound,
   LayoutGrid,
   LogOut,
-  Palette,
   PanelLeftClose,
   PanelLeftOpen,
   Settings,
@@ -34,7 +33,6 @@ const AcademicGovernancePanel = lazy(() =>
 const EventsAndCommsPanel = lazy(() =>
   import('./EventsAndCommsPanel').then((m) => ({ default: m.EventsAndCommsPanel }))
 );
-const ThemeStudio = lazy(() => import('./ThemeStudio').then((m) => ({ default: m.ThemeStudio })));
 const ProfileWorkspace = lazy(() =>
   import('./ProfileWorkspace').then((m) => ({ default: m.ProfileWorkspace }))
 );
@@ -52,7 +50,6 @@ type WorkspaceTab =
   | 'content'
   | 'users'
   | 'security'
-  | 'themes'
   | 'integrations';
 
 export function PortalDashboard({
@@ -80,7 +77,6 @@ export function PortalDashboard({
   const tabFromPath = (): WorkspaceTab | null => {
     if (location.pathname === '/portal/profile') return 'profile';
     if (location.pathname === '/portal/settings/integrations') return 'integrations';
-    if (location.pathname === '/portal/settings/themes') return 'themes';
     if (location.pathname === '/portal/security') return 'security';
     if (location.pathname === '/portal/governance') return 'governance';
     return null;
@@ -94,10 +90,16 @@ export function PortalDashboard({
     setMoreDrawerOpen(false);
   }, [location.pathname]);
 
+  useEffect(() => {
+    if (user?.mfa_enrollment_required && location.pathname !== '/portal/profile') {
+      navigate('/portal/profile', { replace: true });
+    }
+  }, [user?.mfa_enrollment_required, location.pathname, navigate]);
+
   const { data: notifications = [] } = useQuery<NotificationItem[]>({
     queryKey: ['notifications-bell', user?.username],
     queryFn: () => api<NotificationItem[]>('notifications'),
-    enabled: Boolean(user),
+    enabled: Boolean(user && !user.mfa_enrollment_required),
   });
 
   if (!user) {
@@ -135,7 +137,6 @@ export function PortalDashboard({
     { id: 'content', label: `Content Studio (${entries.length})`, shortLabel: 'CMS', path: '/portal', icon: FileEdit, roles: ['admin'] },
     { id: 'users', label: 'Users & Roles', shortLabel: 'Users', path: '/portal', icon: Users, roles: ['admin'] },
     { id: 'security', label: 'Security Center', shortLabel: 'Security', path: '/portal/security', icon: ShieldCheck, roles: ['admin'] },
-    { id: 'themes', label: 'Theme Studio', shortLabel: 'Themes', path: '/portal/settings/themes', icon: Palette, roles: ['admin'] },
     { id: 'integrations', label: 'Settings & Keys', shortLabel: 'Settings', path: '/portal/settings/integrations', icon: KeyRound, roles: ['admin'] },
   ];
 
@@ -215,10 +216,11 @@ export function PortalDashboard({
       </div>
 
       <StatusAlert kind="error" message={error} onClose={() => setError('')} />
-      {user.mfa_setup_recommended && !user.mfa_enabled && (
+      {(user.mfa_enrollment_required || user.mfa_setup_recommended) && !user.mfa_enabled && (
         <div className="studio-card flex flex-wrap items-center justify-between gap-2 border border-amber-500/40 bg-amber-500/10 px-3.5 py-2.5 text-xs">
           <span>
-            <strong>MFA Recommended ({user.role.toUpperCase()}):</strong> Enroll authenticator TOTP protection.
+            <strong>{user.mfa_enrollment_required ? 'MFA required' : 'MFA recommended'}</strong>
+            {' · '}Set up an authenticator app.
           </span>
           <button
             type="button"
@@ -288,7 +290,6 @@ export function PortalDashboard({
             {activeTab === 'governance' && (user.role === 'admin' || user.role === 'hod') && (
               <AcademicGovernancePanel user={user} />
             )}
-            {activeTab === 'themes' && user.role === 'admin' && <ThemeStudio />}
             {activeTab === 'integrations' && user.role === 'admin' && <IntegrationsManager />}
             {activeTab === 'integrations' && user.role !== 'admin' && (
               <StatusAlert kind="error" message="Forbidden: Administrator access required for API Key Integrations." />

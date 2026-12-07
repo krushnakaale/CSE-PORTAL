@@ -2,7 +2,7 @@ import uuid
 from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse
-from app.core.config import MAX_UPLOAD_BYTES, PUBLIC_STORAGE_DIR
+from app.core.config import ALLOWED_UPLOAD_EXTENSIONS, MAX_UPLOAD_BYTES, PUBLIC_STORAGE_DIR
 from app.database.mongo import db
 from app.dependencies.auth import require_admin, require_staff
 from app.security.auth import (
@@ -66,7 +66,7 @@ async def upload_media(
 @router.get('/media/file/{filename}')
 def serve_media_file(filename: str):
     target = safe_resolve_in_dir(PUBLIC_STORAGE_DIR, filename)
-    if not target.is_file():
+    if target.suffix.lower() not in ALLOWED_UPLOAD_EXTENSIONS or not target.is_file():
         raise HTTPException(status_code=404, detail='File not found')
     return FileResponse(path=target)
 

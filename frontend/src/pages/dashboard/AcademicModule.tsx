@@ -810,7 +810,7 @@ export function AcademicModule({ user }: { user: User }) {
                     exam_type: resExam,
                     marks_obtained: resObtained,
                     max_marks: resMax,
-                    published: resPublished,
+                    published: canPublishResults && resPublished,
                   });
                   notify(`Saved exam result for ${resStudent} (${resSubj}).`);
                   await refetchResults();
@@ -852,10 +852,12 @@ export function AcademicModule({ user }: { user: User }) {
                   <input type="number" value={resMax} onChange={(e) => setResMax(Number(e.target.value))} className="w-1/2" />
                 </div>
               </label>
-              <label className="flex items-center gap-2 py-2 text-xs font-semibold text-ink">
-                <input type="checkbox" checked={resPublished} onChange={(e) => setResPublished(e.target.checked)} />
-                Publish
-              </label>
+              {canPublishResults && (
+                <label className="flex items-center gap-2 py-2 text-xs font-semibold text-ink">
+                  <input type="checkbox" checked={resPublished} onChange={(e) => setResPublished(e.target.checked)} />
+                  Publish
+                </label>
+              )}
               <button className="studio-btn bg-accent px-4 py-2.5 text-xs font-bold text-white">
                 Save Result
               </button>

@@ -1,12 +1,8 @@
-import os
 import sys
 import threading
 import time
 from pathlib import Path
 
-os.environ['MONGODB_DATABASE'] = 'cse_portal_dir_e2e'
-os.environ['APP_ORIGIN'] = 'http://127.0.0.1:18002'
-os.environ['API_KEYS_MASTER_KEY'] = 'e2e-directory-test-master-key-32bytes-minimum!'
 
 BACKEND_ROOT = Path(__file__).resolve().parents[1]
 REPO_ROOT = BACKEND_ROOT.parent
@@ -48,7 +44,7 @@ def _build_e2e_app() -> FastAPI:
 
 
 @pytest.fixture(scope='module')
-def e2e_server():
+def e2e_server(isolated_database):
     assert (DIST_DIR / 'index.html').is_file(), 'Run npm run build before running E2E tests'
     ALLOWED_ORIGINS.add(BASE_URL)
     ALLOWED_ORIGINS.add('http://127.0.0.1:5173')
@@ -219,27 +215,15 @@ def test_user_directory_strips_menu_keyboard_and_workflows(e2e_server, browser_i
     context.close()
 
 
-def test_user_directory_responsive_320_to_2560_and_all_six_themes(e2e_server, browser_instance):
+def test_user_directory_responsive_320_to_2560_and_appearance(e2e_server, browser_instance):
     context = browser_instance.new_context(viewport={'width': 1280, 'height': 800})
     page = context.new_page()
     _login_as_admin(page, e2e_server)
 
-    # All 6 themes × light & dark mode without errors
-    theme_select = page.get_by_label('Color theme')
     mode_select = page.get_by_label('Appearance mode')
-    for idx, name in enumerate([
-        'Academic Blue',
-        'Noir Minimal',
-        'Emerald Tech',
-        'Royal Indigo',
-        'Modern Slate',
-        'Academic Maroon',
-    ]):
-        theme_select.select_option(name)
-        mode_select.select_option('light')
-        assert page.evaluate('document.documentElement.dataset.theme') == str(idx)
-        mode_select.select_option('dark')
-        assert page.evaluate('document.documentElement.dataset.mode') == 'dark'
+    for mode in ('light', 'dark', 'system'):
+        mode_select.select_option(mode)
+        assert page.evaluate('document.documentElement.dataset.mode') == mode
 
     # Responsive checks from 320px to 2560px + Mobile Bottom Sheet verification at 320px
     for width, height in [(320, 720), (768, 1024), (1280, 800), (2560, 1440)]:

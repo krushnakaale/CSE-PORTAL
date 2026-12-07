@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { History, KeyRound, Laptop, ShieldAlert, Trash2 } from 'lucide-react';
 import { ActiveSessionItem, AuditLogItem, User } from '../../types';
 import { api } from '../../services/api';
@@ -27,6 +28,103 @@ interface UserDirectoryModalsProps {
   onClose: () => void;
   onSuccess: (message: string) => void;
   onError: (message: string) => void;
+}
+
+interface NameCorrection {
+  request_id: string;
+  current_name: string;
+  requested_name: string;
+  reason: string;
+  status: 'pending' | 'applying';
+}
+
+function NameCorrectionReview({ username, currentUser, onSuccess }: {
+  username: string;
+  currentUser: User;
+  onSuccess: (message: string) => void;
+}) {
+  const path = `admin/users/${encodeURIComponent(username)}/name-corrections`;
+  const { data: requests = [], isError, isPending, refetch } = useQuery<NameCorrection[]>({
+    queryKey: ['name-corrections', username],
+    queryFn: () => api<NameCorrection[]>(path),
+  });
+  const [selected, setSelected] = useState('');
+  const [password, setPassword] = useState('');
+  const [totp, setTotp] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const request = requests.find((record) => record.request_id === selected);
+
+  async function review(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!request || busy) return;
+    const submitter = (event.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null;
+    const decision = submitter?.value;
+    if (decision !== 'approve' && decision !== 'reject') return;
+    setBusy(true);
+    setError('');
+    try {
+      await api('auth/reauthenticate', 'POST', { password, ...(currentUser.mfa_enabled ? { totp_code: totp } : {}) });
+      const result = await api<{ status: string }>(`${path}/${encodeURIComponent(request.request_id)}?decision=${decision}`, 'PATCH');
+      setSelected('');
+      onSuccess(result.status === 'conflict'
+        ? 'The institutional name changed before review. The request was closed without applying the change.'
+        : `Name correction ${result.status}.`);
+      await refetch();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not review the request.');
+    } finally {
+      setPassword('');
+      setTotp('');
+      setBusy(false);
+    }
+  }
+
+  return (
+    <details className="mb-4 border-b border-line pb-3">
+      <summary className="flex min-h-[44px] cursor-pointer items-center text-sm font-semibold">
+        Name correction requests{requests.length ? ` (${requests.length})` : ''}
+      </summary>
+      {isPending && <p className="text-sm text-muted">Loading requests…</p>}
+      {isError && <p className="text-sm text-muted">Requests could not be loaded.</p>}
+      {!isPending && !isError && !requests.length && <p className="text-sm text-muted">No pending requests.</p>}
+      {requests.length > 0 && (
+        <form className="grid gap-2" onSubmit={review}>
+          <label className="grid gap-1 text-sm">
+            Request
+            <select value={selected} onChange={(event) => setSelected(event.target.value)}>
+              <option value="">Select a request</option>
+              {requests.map((item) => (
+                <option key={item.request_id} value={item.request_id}>{item.requested_name}</option>
+              ))}
+            </select>
+          </label>
+          {request && (
+            <>
+              <p className="break-words text-sm text-muted">Current name {request.current_name || 'unrecorded'}. {request.reason}</p>
+              <label className="grid gap-1 text-sm">
+                Your current password
+                <input autoComplete="current-password" type="password" required value={password} onChange={(event) => setPassword(event.target.value)} />
+              </label>
+              {currentUser.mfa_enabled && (
+                <label className="grid gap-1 text-sm">
+                  Authenticator code
+                  <input autoComplete="one-time-code" inputMode="numeric" pattern="[0-9]{6}" required value={totp} onChange={(event) => setTotp(event.target.value)} />
+                </label>
+              )}
+              <StatusAlert kind="error" message={error} onClose={() => setError('')} />
+              <div className="flex flex-wrap gap-2">
+                <button className="studio-btn min-h-[44px] bg-accent px-3 text-sm font-semibold text-white" value="approve" disabled={busy}>Approve</button>
+                {request.status === 'pending' && (
+                  <button className="studio-btn min-h-[44px] border border-line px-3 text-sm font-semibold" value="reject" disabled={busy}>Reject</button>
+                )}
+              </div>
+            </>
+          )}
+        </form>
+      )}
+    </details>
+  );
 }
 
 export function UserDirectoryModals({
@@ -221,6 +319,12 @@ export function UserDirectoryModals({
       )}
 
       {/* 2. Institutional Info */}
+      {modal.type === 'institutional_info' && (
+        <NameCorrectionReview key={u.username} username={u.username} currentUser={currentUser} onSuccess={(message) => {
+          onSuccess(message);
+          onClose();
+        }} />
+      )}
       {modal.type === 'institutional_info' && (
         <form
           onSubmit={async (e) => {

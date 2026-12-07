@@ -1,3 +1,4 @@
+import json
 import os
 import sys
 import threading
@@ -22,6 +23,7 @@ from app.api.v1.router import api_router
 from app.core.config import ALLOWED_ORIGINS
 from app.database.mongo import db, init_db
 from app.middleware.security import register_middleware
+from app.security.auth import hash_password
 from seed_demo_data import build_faculty_profiles, build_public_cms_entries
 
 BASE_URL = 'http://127.0.0.1:5173'
@@ -47,18 +49,8 @@ PUBLIC_ROUTES = [
     '/login',
 ]
 
-THEMES = [
-    ('Academic Blue', '#2563EB'),
-    ('Noir Minimal', '#52525B'),
-    ('Emerald Tech', '#047857'),
-    ('Royal Indigo', '#4F46E5'),
-    ('Modern Slate', '#475569'),
-    ('Academic Maroon', '#9F1239'),
-]
-
-
 @pytest.fixture(scope='module', autouse=True)
-def ensure_browser_target():
+def ensure_browser_target(isolated_database):
     global BASE_URL
     assert (DIST_DIR / 'index.html').is_file(), 'Run npm run build before running E2E browser tests'
     init_db()
@@ -69,7 +61,6 @@ def ensure_browser_target():
         now = datetime.now(timezone.utc)
         fac = build_faculty_profiles()
         cms = build_public_cms_entries(fac)
-        db.content.delete_many({})
         for idx, row in enumerate(cms):
             db.content.insert_one(
                 {
@@ -122,8 +113,13 @@ def browser_instance():
         browser.close()
 
 
-def test_all_15_public_pages_render_and_responsive_320_to_2560(browser_instance):
-    viewports = [(320, 720), (768, 1024), (1024, 768), (1280, 800), (2560, 1440)]
+def test_all_public_routes_render_at_requested_viewports(browser_instance):
+    viewports = [
+        (320, 568), (360, 640), (360, 800), (375, 667), (390, 844), (393, 852),
+        (412, 915), (430, 932), (667, 375), (844, 390), (768, 1024), (820, 1180),
+        (1024, 768), (1280, 720), (1366, 768), (1440, 900), (1920, 1080),
+        (2560, 1440), (3840, 2160),
+    ]
     context = browser_instance.new_context(viewport={'width': 1280, 'height': 800})
     page = context.new_page()
 
@@ -132,16 +128,11 @@ def test_all_15_public_pages_render_and_responsive_320_to_2560(browser_instance)
     page.on('console', lambda msg: console_errors.append(msg.text) if msg.type == 'error' else None)
     page.on('pageerror', lambda err: page_errors.append(str(err)))
 
-    for route in PUBLIC_ROUTES:
-        page.goto(f'{BASE_URL}{route}', wait_until='networkidle')
-        h1_text = page.locator('h1').first.inner_text().strip()
-        assert len(h1_text) > 0, f'Missing H1 on {route}'
-
-    # Verify responsive overflow zero across ALL 16 routes & viewports (320px to 2560px)
     for width, height in viewports:
         page.set_viewport_size({'width': width, 'height': height})
         for route in PUBLIC_ROUTES:
             page.goto(f'{BASE_URL}{route}', wait_until='networkidle')
+            assert page.locator('h1').first.inner_text().strip(), f'Missing H1 on {route}'
             overflow = page.evaluate('document.documentElement.scrollWidth - window.innerWidth')
             assert overflow <= 1, f'Horizontal overflow ({overflow}px) on {route} at {width}x{height}'
 
@@ -150,27 +141,91 @@ def test_all_15_public_pages_render_and_responsive_320_to_2560(browser_instance)
     context.close()
 
 
-def test_all_six_themes_and_appearance_modes(browser_instance):
-    context = browser_instance.new_context(viewport={'width': 1280, 'height': 800})
+def test_capture_public_audit(browser_instance):
+    destination = os.getenv('CSE_AUDIT_DIR')
+    if not destination:
+        pytest.skip('Set CSE_AUDIT_DIR to capture public screenshots and browser measurements.')
+
+    out = Path(destination)
+    out.mkdir(parents=True, exist_ok=True)
+    measurements = {}
+    for name, width, height, route in [
+        ('mobile-home', 390, 844, '/'),
+        ('mobile-sign-in', 390, 844, '/login'),
+        ('desktop-home', 1440, 900, '/'),
+    ]:
+        context = browser_instance.new_context(viewport={'width': width, 'height': height}, color_scheme='light')
+        page = context.new_page()
+        page.add_init_script("""window.cseAuditLcp = null;
+            new PerformanceObserver(list => {
+              const entry = list.getEntries().at(-1);
+              if (entry) window.cseAuditLcp = {ms: entry.startTime, element: entry.element?.tagName};
+            }).observe({type: 'largest-contentful-paint', buffered: true});""")
+        page.goto(f'{BASE_URL}{route}', wait_until='networkidle')
+        page.screenshot(path=out / f'{name}.png', full_page=True, animations='disabled')
+        measurements[name] = {
+            'viewport': [width, height],
+            **page.evaluate("""() => ({
+                pageHeight: document.documentElement.scrollHeight,
+                footerHeight: document.querySelector('footer')?.getBoundingClientRect().height,
+                overflow: document.documentElement.scrollWidth - innerWidth,
+                lcp: window.cseAuditLcp
+            })"""),
+        }
+        context.close()
+    (out / 'measurements.json').write_text(json.dumps(measurements, indent=2), encoding='utf-8')
+
+
+@pytest.mark.parametrize('role', ['admin', 'hod', 'faculty', 'student'])
+def test_authenticated_workspace_on_mobile(browser_instance, role):
+    username = f'public_browser_{role}'
+    password = 'IsolatedBrowserTest123!'
+    db.users.insert_one({
+        'username': username,
+        'role': role,
+        'password': hash_password(password),
+        'active': True,
+        **({'semester': 'Semester III'} if role == 'student' else {}),
+    })
+    context = browser_instance.new_context(viewport={'width': 390, 'height': 844})
+    try:
+        page = context.new_page()
+        page.goto(f'{BASE_URL}/login', wait_until='networkidle')
+        page.get_by_placeholder('e.g. admin, hod, faculty, student').fill(username)
+        page.get_by_placeholder('Enter your password').fill(password)
+        page.get_by_role('button', name='Sign in to Portal').click()
+        page.get_by_role('heading', name=f'{role} dashboard', exact=True).wait_for()
+        assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth + 1')
+    finally:
+        context.close()
+
+
+def test_appearance_and_institutional_header(browser_instance):
+    context = browser_instance.new_context(viewport={'width': 1280, 'height': 800}, color_scheme='dark')
     page = context.new_page()
     page.goto(f'{BASE_URL}/', wait_until='networkidle')
+    mode = page.get_by_label('Appearance mode')
+    header = page.get_by_text('Tulsiramji Gaikwad-Patil College of Engineering and Technology, Nagpur', exact=True)
+    assert header.is_visible()
+    assert mode.input_value() == 'system'
+    assert page.evaluate("getComputedStyle(document.documentElement).colorScheme") == 'dark'
 
-    theme_select = page.get_by_label('Color theme')
-    mode_select = page.get_by_label('Appearance mode')
+    mode.select_option('light')
+    page.reload(wait_until='networkidle')
+    assert mode.input_value() == 'light'
+    assert page.evaluate("getComputedStyle(document.documentElement).colorScheme") == 'light'
 
-    for idx, (theme_name, expected_hex) in enumerate(THEMES):
-        theme_select.select_option(theme_name)
-        mode_select.select_option('light')
-        dataset_theme = page.evaluate('document.documentElement.dataset.theme')
-        accent_val = page.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--accent').trim().toUpperCase()")
-        assert dataset_theme == str(idx)
-        assert accent_val == expected_hex.upper(), f'{theme_name}: expected {expected_hex}, got {accent_val}'
+    mode.select_option('dark')
+    assert page.evaluate("getComputedStyle(document.documentElement).colorScheme") == 'dark'
+    mode.select_option('system')
+    page.emulate_media(color_scheme='light')
+    assert page.evaluate("getComputedStyle(document.documentElement).colorScheme") == 'light'
 
-        mode_select.select_option('dark')
-        dataset_mode = page.evaluate('document.documentElement.dataset.mode')
-        bg_dark = page.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--bg').trim().toUpperCase()")
-        assert dataset_mode == 'dark'
-        assert bg_dark == '#0B1120'
+    for width, height in [(320, 568), (820, 1180), (1023, 768), (1024, 768)]:
+        page.set_viewport_size({'width': width, 'height': height})
+        assert header.is_visible() == (width >= 1024)
+        assert mode.is_visible()
+        assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth + 1')
 
     context.close()
 
@@ -197,7 +252,7 @@ def test_gallery_lightbox_project_detail_no_scroll_autonext_and_enquiry(browser_
     page.goto(f'{BASE_URL}/projects', wait_until='networkidle')
     page.locator('a[href^="/projects/"]').first.click()
     page.wait_for_url('**/projects/*')
-    assert page.locator('h1').is_visible()
+    page.locator('h1').wait_for(state='visible')
 
     # 4. Verify Private portal gate blocks unauthenticated users
     page.goto(f'{BASE_URL}/portal/settings/integrations', wait_until='networkidle')

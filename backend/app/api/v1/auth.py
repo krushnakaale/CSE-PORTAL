@@ -24,7 +24,6 @@ from app.dependencies.auth import (
     BLOCKED_STATUS_MESSAGES,
     compute_year_of_study,
     get_current_user,
-    parse_semester_number,
     require_hod_or_admin,
     resolve_user_status,
     serialize_user,
@@ -46,7 +45,6 @@ from app.schemas.auth import (
     ReauthRequest,
     ResendOtpRequest,
     ResetPasswordRequest,
-    StudentSignupRequest,
     UserPreferencesUpdate,
     VerifyOtpOrTokenRequest,
 )
@@ -59,7 +57,6 @@ from app.security.auth import (
     record_audit_log,
     record_auth_attempt,
     recovery_limiter,
-    signup_limiter,
     validate_password_policy,
     verify_password,
 )
@@ -787,7 +784,7 @@ def change_password(data: PasswordChangeRequest, request: Request, response: Res
 
 
 # ==============================================================================
-# Dynamic Academic Signup Options & Student-Only Verified Registration
+# Academic options and legacy registration links
 # ==============================================================================
 
 
@@ -807,165 +804,9 @@ def get_signup_options():
     }
 
 
-@router.post('/auth/signup')
-def student_signup(data: StudentSignupRequest, request: Request):
-    from app.core.runtime_config import get_runtime_settings
-
-    if not get_runtime_settings().get('student_signup_enabled', True):
-        raise HTTPException(status_code=403, detail='Student self-registration is currently disabled by administrator policy.')
-    ip = _client_ip(request)
-    signup_limiter.check(ip)
-
-    if data.password != data.confirm_password:
-        raise HTTPException(status_code=422, detail='Password and confirmation do not match.')
-    validate_password_policy(data.password)
-
-    username = data.username.strip()
-    enroll = data.enrollment_number.strip().upper()
-    email_clean = data.registered_email.strip()
-    email_lower = email_clean.lower()
-    sem_num = parse_semester_number(data.semester)
-    if not sem_num:
-        raise HTTPException(status_code=422, detail='Valid semester selection (1-8) is required.')
-    div_code = data.division.strip().upper()
-    ay = data.academic_year.strip()
-    batch = data.batch.strip()
-
-    master = db.student_master.find_one({'enrollment_number': enroll})
-    generic_mismatch = 'Institutional verification failed. Check your enrollment number, registered email, academic year, semester, and division against department records.'
-    if not master:
-        signup_limiter.record_failure(ip)
-        record_auth_attempt(db, f'{username}|{email_lower}', ip, False, 'Enrollment not in student_master', 'signup')
-        raise HTTPException(status_code=400, detail=generic_mismatch)
-
-    master_sem = parse_semester_number(master.get('current_semester'))
-    name_matches = master.get('full_name', '').strip().lower() == data.full_name.strip().lower()
-    email_matches = master.get('registered_email_lower', '') == email_lower
-    sem_matches = master_sem == sem_num
-    div_matches = (master.get('division') or '').strip().upper() == div_code
-    ay_matches = (master.get('academic_year') or '').strip() == ay
-    master_batch = (master.get('batch') or '').strip().upper()
-    batch_matches = (not master_batch) or (batch.upper() == master_batch)
-    eligible_status = (master.get('academic_status') or 'active').lower() in {'active', 'backlog', 'repeat', 'promoted', 'lateral_entry'}
-
-    if not (name_matches and email_matches and sem_matches and div_matches and ay_matches and batch_matches and eligible_status):
-        signup_limiter.record_failure(ip)
-        record_auth_attempt(db, username, ip, False, 'Master attribute mismatch', 'signup')
-        raise HTTPException(status_code=400, detail=generic_mismatch)
-
-    # Check existing account state safely:
-    # - Active / pending_approval / suspended accounts block duplicate registration (409).
-    # - Existing pending_verification for the SAME student identity allows safe retry/resumption!
-    # - Stale claims referencing missing or rejected accounts are cleared automatically.
-    now = datetime.now(timezone.utc)
-    existing_by_student = db.users.find_one({'$or': [{'enrollment_number': enroll}, {'student_id': master['student_id']}]})
-    if not existing_by_student and master.get('claimed_username'):
-        existing_by_student = db.users.find_one({'username': master['claimed_username']})
-
-    sem_doc = db.semesters.find_one({'number': sem_num}) or {}
-    sem_label = sem_doc.get('name', f'Semester {sem_num}')
-    year_of_study = compute_year_of_study(sem_num)
-    user_id = None
-
-    if existing_by_student:
-        st_status = resolve_user_status(existing_by_student)
-        if st_status == 'pending_verification':
-            # Allow legitimate pending student owner to resume verification cleanly
-            if existing_by_student['username'] != username and db.users.find_one({'username': username}):
-                raise HTTPException(status_code=409, detail='Username is unavailable. Please choose another username.')
-            db.users.update_one(
-                {'_id': existing_by_student['_id']},
-                {'$set': {'username': username, 'password': hash_password(data.password), 'updated_at': now}},
-            )
-            db.student_master.update_one(
-                {'_id': master['_id']},
-                {'$set': {'claimed_username': username, 'account_status': 'pending_verification', 'updated_at': now}},
-            )
-            user_id = existing_by_student['_id']
-        elif st_status == 'rejected':
-            # Allow re-application cleanly if previously rejected and master record still eligible
-            db.users.delete_one({'_id': existing_by_student['_id']})
-            existing_by_student = None
-        else:
-            raise HTTPException(status_code=409, detail='An account for this institutional identity is already registered.')
-
-    if not user_id:
-        if db.users.find_one({'username': username}):
-            raise HTTPException(status_code=409, detail='Username is unavailable. Please choose another username.')
-        user_doc = {
-            'username': username,
-            'role': 'student',
-            'password': hash_password(data.password),
-            'full_name': master['full_name'],
-            'email': email_clean,
-            'email_lower': email_lower,
-            'email_verified': False,
-            'status': 'pending_verification',
-            'active': False,
-            'student_id': master['student_id'],
-            'enrollment_number': master['enrollment_number'],
-            'roll_number': master.get('roll_number', ''),
-            'department': master.get('department', DEPARTMENT_NAME),
-            'admission_year': master.get('admission_year', ''),
-            'academic_year': master['academic_year'],
-            'batch': master.get('batch', batch),
-            'semester': sem_label,
-            'semester_num': sem_num,
-            'year_of_study': year_of_study,
-            'division': master['division'],
-            'mfa_enabled': False,
-            'created_at': now,
-            'updated_at': now,
-        }
-        res = db.users.insert_one(user_doc)
-        user_id = res.inserted_id
-        db.student_master.update_one(
-            {'_id': master['_id']},
-            {'$set': {'claimed_username': username, 'account_status': 'pending_verification', 'updated_at': now}},
-        )
-
-    # Invalidate old unused signup OTPs and dispatch a fresh 10-minute OTP + link
-    raw_otp, raw_token, ver_id, ttl_sec, cooldown_sec = _issue_otp_verification(
-        identifier=email_lower,
-        email=email_clean,
-        purpose='signup_verify',
-        user_id=user_id,
-    )
-    verify_url = f'{PUBLIC_PORTAL_URL}/auth?mode=verify&token={raw_token}'
-    delivery = send_transactional_email(
-        email_clean,
-        'Verify your CSE-PORTAL student account',
-        f'Hello {master["full_name"]},\n\nYour 6-digit verification code is: {raw_otp}\nOr open verification link: {verify_url}\nExpires in {ttl_sec // 60} minutes.',
-    )
-    if delivery.sent:
-        db.email_verifications.delete_many(
-            {'identifier': email_lower, 'purpose': 'signup_verify', 'used': False, '_id': {'$ne': ver_id}}
-        )
-        db.email_verifications.update_one({'_id': ver_id}, {'$set': {'email_sent': True}})
-    else:
-        # Failed OTP dispatch must not leave an un-delivered OTP blocking cooldown
-        db.email_verifications.delete_one({'_id': ver_id})
-
-    signup_limiter.reset(ip)
-    record_auth_attempt(db, username, ip, True, f'Signup pending verification (email_sent={delivery.sent})', 'signup')
-    record_audit_log(db, username, 'student', 'auth.signup', master['student_id'], f'email_sent={delivery.sent}')
-    return {
-        'ok': True,
-        'status': 'pending_verification',
-        'masked_email': _mask_email(email_clean),
-        'email_delivery_configured': delivery.configured,
-        'email_sent': delivery.sent,
-        'expires_in_seconds': ttl_sec if delivery.sent else 0,
-        'resend_cooldown_seconds': cooldown_sec if delivery.sent else 0,
-        'message': (
-            f'Verification code sent to {_mask_email(email_clean)}. Expires in {ttl_sec // 60} minutes.'
-            if delivery.sent
-            else (
-                'Pending registration saved, but transactional email delivery failed or is not configured on the server. '
-                'Use Retry Delivery once email service is active without restarting registration.'
-            )
-        ),
-    }
+@router.post('/auth/signup', deprecated=True)
+def student_signup():
+    raise HTTPException(status_code=403, detail='Request registration from your department, then activate your institutional ID.')
 
 
 @router.post('/auth/verify-email')
@@ -1249,6 +1090,8 @@ def get_mfa_status(u=Depends(get_current_user)):
 
 @router.post('/auth/mfa/enroll')
 def start_mfa_enrollment(u=Depends(get_current_user)):
+    if u.get('mfa_enabled'):
+        raise HTTPException(status_code=409, detail='Multi-factor authentication is already enabled.')
     secret = generate_totp_secret()
     try:
         encrypted = encrypt_mfa_secret(secret, u['username'])
@@ -1269,6 +1112,8 @@ def start_mfa_enrollment(u=Depends(get_current_user)):
 
 @router.post('/auth/mfa/activate')
 def activate_mfa(data: MfaChallengeVerifyRequest, request: Request, response: Response, u=Depends(get_current_user)):
+    if u.get('mfa_enabled'):
+        raise HTTPException(status_code=409, detail='Multi-factor authentication is already enabled.')
     enc = u.get('mfa_pending_secret_enc')
     if not enc:
         raise HTTPException(status_code=400, detail='Start MFA enrollment first before verifying a code.')
@@ -1282,6 +1127,15 @@ def activate_mfa(data: MfaChallengeVerifyRequest, request: Request, response: Re
 
     now = datetime.now(timezone.utc)
     codes = generate_recovery_codes(8)
+    enrolled = db.users.update_one(
+        {'_id': u['_id'], 'mfa_enabled': {'$ne': True}, 'mfa_pending_secret_enc': enc},
+        {
+            '$set': {'mfa_enabled': True, 'mfa_secret_enc': enc, 'updated_at': now},
+            '$unset': {'mfa_pending_secret_enc': ''},
+        },
+    )
+    if not enrolled.modified_count:
+        raise HTTPException(status_code=409, detail='MFA enrollment changed. Sign in again or restart setup.')
     db.mfa_recovery_codes.delete_many({'user_id': u['_id']})
     db.mfa_recovery_codes.insert_many(
         [
@@ -1294,13 +1148,6 @@ def activate_mfa(data: MfaChallengeVerifyRequest, request: Request, response: Re
             for c in codes
         ]
     )
-    db.users.update_one(
-        {'_id': u['_id']},
-        {
-            '$set': {'mfa_enabled': True, 'mfa_secret_enc': enc, 'updated_at': now},
-            '$unset': {'mfa_pending_secret_enc': ''},
-        },
-    )
     revoke_user_trusted_devices(
         db,
         u['_id'],
@@ -1312,6 +1159,7 @@ def activate_mfa(data: MfaChallengeVerifyRequest, request: Request, response: Re
     response.delete_cookie(DEVICE_TRUST_COOKIE)
     # Rotate session and elevate mfa_verified flag
     old_tok = request.cookies.get('session')
+    db.sessions.delete_many({'user_id': u['_id']})
     _issue_session_cookie(response, request, u, rotate_token=old_tok, mfa_verified=True)
     record_audit_log(db, u['username'], u['role'], 'auth.mfa_activated', u['username'])
     return {'ok': True, 'mfa_enabled': True, 'recovery_codes': codes}
@@ -1347,6 +1195,8 @@ def regenerate_mfa_recovery_codes(data: MfaDisableOrRegenRequest, response: Resp
 
 @router.post('/auth/mfa/disable')
 def disable_mfa(data: MfaDisableOrRegenRequest, response: Response, u=Depends(get_current_user)):
+    if REQUIRE_PRIVILEGED_MFA and u['role'] in ('admin', 'hod'):
+        raise HTTPException(status_code=403, detail='Multi-factor authentication is required for this role.')
     if u['role'] in ('admin', 'hod'):
         raise HTTPException(status_code=403, detail='MFA is mandatory for Admin and HOD accounts.')
     if not verify_password(u['password'], data.current_password):
@@ -1763,14 +1613,13 @@ def confirm_email_change(data: EmailChangeConfirmRequest, response: Response, u=
 @router.get('/preferences')
 def get_preferences(u=Depends(get_current_user)):
     pref = db.user_preferences.find_one({'username': u['username']}, {'_id': 0})
-    return pref or {'username': u['username'], 'theme': 'Academic Blue', 'mode': 'system'}
+    return {'username': u['username'], 'mode': (pref or {}).get('mode', 'system')}
 
 
 @router.put('/preferences')
 def save_preferences(data: UserPreferencesUpdate, u=Depends(get_current_user)):
     doc = {
         'username': u['username'],
-        'theme': data.theme,
         'mode': data.mode,
         'updated_at': datetime.now(timezone.utc),
     }
@@ -1779,4 +1628,4 @@ def save_preferences(data: UserPreferencesUpdate, u=Depends(get_current_user)):
         {'$set': doc},
         upsert=True,
     )
-    return {'username': u['username'], 'theme': data.theme, 'mode': data.mode}
+    return {'username': u['username'], 'mode': data.mode}

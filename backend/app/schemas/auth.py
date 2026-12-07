@@ -34,7 +34,6 @@ class PasswordChangeRequest(BaseModel):
 
 
 class UserPreferencesUpdate(BaseModel):
-    theme: str = Field(min_length=1, max_length=50)
     mode: Literal['light', 'dark', 'system']
 
 

@@ -3,6 +3,7 @@ from pymongo import MongoClient, ReturnDocument
 from app.core.config import (
     MONGODB_URI,
     MONGODB_DATABASE,
+    DEMO_DATABASE_NAME,
     PUBLIC_STORAGE_DIR,
     PRIVATE_STORAGE_DIR,
     TEMP_STORAGE_DIR,
@@ -21,10 +22,12 @@ def ensure_storage_dirs() -> None:
         directory.mkdir(parents=True, exist_ok=True)
 
 
-def init_db() -> None:
+def init_db(database=None, *, seed_defaults: bool = True) -> None:
     """Verify MongoDB connectivity and create required collections and indexes."""
-    client.admin.command('ping')
-    ensure_storage_dirs()
+    db = database if database is not None else client[MONGODB_DATABASE]
+    db.client.admin.command('ping')
+    if seed_defaults:
+        ensure_storage_dirs()
 
     # Auth, Sessions & Security Collections
     db.users.create_index('username', unique=True)
@@ -40,6 +43,8 @@ def init_db() -> None:
     db.sessions.create_index('user_id')
     db.sessions.create_index('session_id', unique=True, sparse=True)
     db.user_preferences.create_index('username', unique=True)
+    db.name_correction_requests.create_index('request_id', unique=True)
+    db.name_correction_requests.create_index([('user_id', 1), ('status', 1), ('created_at', -1)])
     db.email_verifications.create_index('expires_at', expireAfterSeconds=0)
     db.email_verifications.create_index('token_hash', unique=True, sparse=True)
     db.email_verifications.create_index([('identifier', 1), ('purpose', 1)])
@@ -98,54 +103,56 @@ def init_db() -> None:
     db.semester_history.create_index([('student_id', 1), ('semester_num', 1), ('academic_year', 1)])
     db.promotion_logs.create_index([('created_at', -1)])
 
-    # Seed default faculty designations if empty
-    for order_idx, d_name in enumerate(
-        ('Professor', 'Associate Professor', 'Assistant Professor', 'Lecturer', 'Visiting Faculty'),
-        start=1,
-    ):
-        db.designations.update_one(
-            {'name': d_name},
-            {'$setOnInsert': {'name': d_name, 'order': order_idx, 'active': True}},
-            upsert=True,
-        )
+    if seed_defaults and db.name != DEMO_DATABASE_NAME:
+        # Seed default faculty designations if empty
+        for order_idx, d_name in enumerate(
+            ('Professor', 'Associate Professor', 'Assistant Professor', 'Lecturer', 'Visiting Faculty'),
+            start=1,
+        ):
+            db.designations.update_one(
+                {'name': d_name},
+                {'$setOnInsert': {'name': d_name, 'order': order_idx, 'active': True}},
+                upsert=True,
+            )
 
-    # Seed baseline academic metadata if empty (never overwrites existing records)
-    default_years = [
-        {'year': '2025-26', 'is_current': True, 'active': True},
-        {'year': '2026-27', 'is_current': False, 'active': True},
-    ]
-    for ay in default_years:
-        db.academic_years.update_one({'year': ay['year']}, {'$setOnInsert': ay}, upsert=True)
+        # Seed baseline academic metadata if empty (never overwrites existing records)
+        default_years = [
+            {'year': '2025-26', 'is_current': True, 'active': True},
+            {'year': '2026-27', 'is_current': False, 'active': True},
+        ]
+        for ay in default_years:
+            db.academic_years.update_one({'year': ay['year']}, {'$setOnInsert': ay}, upsert=True)
 
-    roman_map = {1: 'I', 2: 'II', 3: 'III', 4: 'IV', 5: 'V', 6: 'VI', 7: 'VII', 8: 'VIII'}
-    year_names = {1: 'First Year', 2: 'First Year', 3: 'Second Year', 4: 'Second Year', 5: 'Third Year', 6: 'Third Year', 7: 'Final Year', 8: 'Final Year'}
-    for num in range(1, 9):
-        db.semesters.update_one(
-            {'number': num},
-            {
-                '$setOnInsert': {
-                    'number': num,
-                    'name': f'Semester {roman_map[num]}',
-                    'label': f'Semester {num} ({roman_map[num]})',
-                    'year_of_study': year_names[num],
-                    'active': True,
-                }
-            },
-            upsert=True,
-        )
+        roman_map = {1: 'I', 2: 'II', 3: 'III', 4: 'IV', 5: 'V', 6: 'VI', 7: 'VII', 8: 'VIII'}
+        year_names = {1: 'First Year', 2: 'First Year', 3: 'Second Year', 4: 'Second Year', 5: 'Third Year', 6: 'Third Year', 7: 'Final Year', 8: 'Final Year'}
+        for num in range(1, 9):
+            db.semesters.update_one(
+                {'number': num},
+                {
+                    '$setOnInsert': {
+                        'number': num,
+                        'name': f'Semester {roman_map[num]}',
+                        'label': f'Semester {num} ({roman_map[num]})',
+                        'year_of_study': year_names[num],
+                        'active': True,
+                    }
+                },
+                upsert=True,
+            )
 
-    for code in ('A', 'B'):
-        db.divisions.update_one(
-            {'code': code},
-            {'$setOnInsert': {'code': code, 'batches': [f'{code}1', f'{code}2', f'{code}3'], 'active': True}},
-            upsert=True,
-        )
+        for code in ('A', 'B'):
+            db.divisions.update_one(
+                {'code': code},
+                {'$setOnInsert': {'code': code, 'batches': [f'{code}1', f'{code}2', f'{code}3'], 'active': True}},
+                upsert=True,
+            )
 
     # Integrations (Encrypted API Keys)
     db.integration_keys.create_index('provider_id', unique=True)
 
     # CMS content & revisions
     db.content.create_index('id', unique=True)
+    db.content.create_index('official_source.key', unique=True, sparse=True)
     db.content.create_index([('published', 1), ('category', 1), ('id', -1)])
     db.content_revisions.create_index([('content_id', 1), ('revision', -1)])
 
@@ -191,17 +198,19 @@ def init_db() -> None:
     db.audit_logs.create_index([('created_at', -1)])
     db.audit_logs.create_index('actor')
 
-    # Schema metadata
-    db.schema_versions.update_one(
-        {'_id': 'current'},
-        {
-            '$set': {
-                'version': '2.0.0',
-                'updated_at': datetime.now(timezone.utc),
-            }
-        },
-        upsert=True,
-    )
+    if seed_defaults:
+        # Schema metadata
+        db.schema_versions.update_one(
+            {'_id': 'current'},
+            {
+                '$set': {
+                    'version': '2.0.0',
+                    'updated_at': datetime.now(timezone.utc),
+                }
+            },
+            upsert=True,
+        )
+
 
 
 def next_sequence(name: str) -> int:

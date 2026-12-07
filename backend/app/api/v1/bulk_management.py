@@ -31,6 +31,7 @@ router = APIRouter(tags=['Bulk Registration & Academic Management'])
 
 EMAIL_RE = re.compile(r'^[^@\s]+@[^@\s]+\.[^@\s]+$')
 PHONE_DIGITS_RE = re.compile(r'[^0-9]')
+FACULTY_ID_RE = re.compile(r'AT[0-9]{6}')
 _IMPORT_LOCK = threading.Lock()
 
 
@@ -422,8 +423,8 @@ def _evaluate_faculty_rows(
         if raw_role in {'admin', 'hod'}:
             errs.append('Faculty import cannot create Admin or HOD accounts')
             status = 'conflict'
-        if not fid or len(fid) < 3:
-            errs.append('Missing or invalid faculty_id')
+        if not FACULTY_ID_RE.fullmatch(fid):
+            errs.append('Faculty ID must be AT followed by exactly six digits.')
         elif fid in seen_ids:
             errs.append('Duplicate faculty_id in spreadsheet')
             status = 'duplicate'
@@ -1141,6 +1142,8 @@ def create_individual_faculty(data: FacultyIndividualPayload, u=Depends(require_
     if not canonical:
         raise HTTPException(status_code=422, detail='Select a valid configured designation.')
     fid = data.faculty_id.strip().upper()
+    if not FACULTY_ID_RE.fullmatch(fid):
+        raise HTTPException(status_code=422, detail='Faculty ID must be AT followed by exactly six digits.')
     if db.users.find_one({'$or': [{'username': fid}, {'employee_id': fid}, {'email_lower': data.email.strip().lower()}]}):
         raise HTTPException(status_code=409, detail='Faculty ID or email already exists.')
     ok_ph, clean_ph = _normalize_phone(data.phone)
@@ -1168,9 +1171,36 @@ def create_individual_faculty(data: FacultyIndividualPayload, u=Depends(require_
         'created_at': now,
         'updated_at': now,
     }
-    db.users.insert_one(doc)
+    try:
+        db.users.insert_one(doc)
+    except DuplicateKeyError as exc:
+        raise HTTPException(status_code=409, detail='Faculty ID already exists.') from exc
     record_audit_log(db, u['username'], u['role'], 'faculty.create_individual', fid, canonical)
     return {'ok': True, 'username': fid, 'status': 'pending_activation'}
+
+
+@router.get('/bulk/faculty/id-migration-preview')
+def preview_faculty_id_migration(
+    offset: int = Query(0, ge=0),
+    limit: int = Query(50, ge=1, le=100),
+    u=Depends(require_admin),
+):
+    query = {
+        'role': 'faculty',
+        '$expr': {
+            '$not': [{'$regexMatch': {
+                'input': {'$ifNull': ['$faculty_id', '$employee_id', '$username']},
+                'regex': '^AT[0-9]{6}$',
+            }}],
+        },
+    }
+    items = []
+    for user in db.users.find(query, {'_id': 0, 'username': 1, 'faculty_id': 1, 'employee_id': 1}).sort('username').skip(offset).limit(limit):
+        items.append({
+            'username': user['username'],
+            'current_id': user.get('faculty_id') or user.get('employee_id') or user['username'],
+        })
+    return {'items': items, 'total': db.users.count_documents(query)}
 
 
 @router.patch('/bulk/faculty/{username}/designation')

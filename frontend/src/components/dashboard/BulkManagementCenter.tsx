@@ -923,7 +923,7 @@ export function FacultyWorkloadAndCoordinatorsSection({
           onSubmit={handleAddIndividualFaculty}
           className="studio-card grid grid-cols-1 gap-2.5 border border-line bg-surface p-4 sm:grid-cols-2 lg:grid-cols-6"
         >
-          <input value={facId} onChange={(e) => setFacId(e.target.value)} placeholder="Faculty ID (FAC-109)" required className="min-h-[44px]" />
+          <input value={facId} onChange={(e) => setFacId(e.target.value)} aria-label="Faculty ID" placeholder="Faculty ID (AT000001)" pattern="[Aa][Tt][0-9]{6}" maxLength={8} required className="min-h-[44px]" />
           <input value={facName} onChange={(e) => setFacName(e.target.value)} placeholder="Full Name" required className="min-h-[44px]" />
           <input type="email" value={facEmail} onChange={(e) => setFacEmail(e.target.value)} placeholder="Institutional Email" required className="min-h-[44px]" />
           <input value={facPhone} onChange={(e) => setFacPhone(e.target.value)} placeholder="Phone (+91...)" required className="min-h-[44px]" />

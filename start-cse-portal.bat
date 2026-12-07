@@ -36,6 +36,9 @@ if not exist "%VENV_PY%" (
 )
 
 :: 2. Verify frontend toolchain & node_modules
+for /d %%D in ("%~dp0storage\tools\node-*-win-x64") do (
+  if exist "%%~fD\node.exe" if exist "%%~fD\npm.cmd" set "PATH=%%~fD;!PATH!"
+)
 where npm >nul 2>&1 || (
   echo [ERROR] Node.js / npm not found in PATH.
   goto fail
@@ -72,9 +75,7 @@ powershell -NoProfile -Command "$b = Get-NetTCPConnection -LocalPort 8000 -State
 set "PORT_CODE=%ERRORLEVEL%"
 if "%PORT_CODE%"=="2" goto fail
 if "%PORT_CODE%"=="10" (
-  start "" "http://127.0.0.1:5173"
-  echo Opened running portal at http://127.0.0.1:5173
-  exit /b 0
+  goto wait_frontend
 )
 if "%PORT_CODE%"=="11" set "START_BACKEND=0"
 if "%PORT_CODE%"=="12" set "START_FRONTEND=0"
@@ -96,12 +97,17 @@ if not "%START_FRONTEND%"=="1" (
   goto wait_frontend
 )
 echo [STEP 5/5] Starting Vite frontend on http://127.0.0.1:5173 ...
-start "CSE Frontend" /D "%~dp0frontend" powershell -NoProfile -NoExit -Command "npm run dev -- --host 127.0.0.1 --port 5173 --strictPort 2>&1 | Tee-Object -FilePath '..\storage\temporary\frontend.log'"
+start "CSE Frontend" /D "%~dp0frontend" powershell -NoProfile -NoExit -Command "npm.cmd run dev -- --host 127.0.0.1 --port 5173 --strictPort 2>&1 | Tee-Object -FilePath '..\storage\temporary\frontend.log'"
 
 :wait_frontend
 powershell -NoProfile -Command "for ($i=0; $i -lt 30; $i++) { try { $r1 = Invoke-WebRequest -UseBasicParsing -Uri 'http://127.0.0.1:5173' -TimeoutSec 2; $r2 = Invoke-WebRequest -UseBasicParsing -Uri 'http://127.0.0.1:5173/api/v1/health' -TimeoutSec 2; if ($r1.StatusCode -eq 200 -and $r2.StatusCode -eq 200) { Write-Host '[OK]    Frontend and /api/v1 proxy verified ready.'; exit 0 } } catch {} ; Start-Sleep -Milliseconds 700 }; Write-Host '[ERROR] Frontend or /api/v1 proxy failed readiness check. Check storage\temporary\frontend.log.'; exit 1"
 if errorlevel 1 goto fail
 
+:ready
+if /i "%~1"=="--lan" (
+  powershell -NoProfile -File "%~dp0frontend\scripts\start-lan-preview.ps1" "%~2"
+  if errorlevel 1 exit /b 1
+)
 start "" "http://127.0.0.1:5173"
 echo ============================================================
 echo   Ready: http://127.0.0.1:5173 (API: http://127.0.0.1:8000)

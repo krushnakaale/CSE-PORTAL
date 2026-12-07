@@ -26,6 +26,16 @@ interface AdminStudioProps {
   onError: (msg: string) => void;
 }
 
+interface OfficialSource {
+  key: string;
+  title: string;
+  body: string;
+  category: string;
+  url: string;
+  verified_on: string;
+  existing_id: number | null;
+}
+
 const TEMPLATES: Record<string, string> = {
   Faculty:
     'Designation: Assistant Professor\nHigher Education: M.Tech. (CSE)\nExperience: 6+ Years\nPublications: 10+ Research Papers\nOffice: Block B, Room 310\nPhone: +91 20 2550 7100\nPhoto: /faculty/f1.svg\nSpecialization: AI, Systems, Cloud\nEmail: faculty@campus.edu\nBio: Faculty mentor focusing on core computing systems.',
@@ -40,6 +50,7 @@ export function AdminStudio({ entries, onRefresh, onError }: AdminStudioProps) {
   const [editing, setEditing] = useState<number | null>(null);
   const [published, setPublished] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [importingSource, setImportingSource] = useState<string | null>(null);
 
   const [filterSection, setFilterSection] = useState('All');
   const [filterStatus, setFilterStatus] = useState<'all' | 'published' | 'draft'>('all');
@@ -60,6 +71,24 @@ export function AdminStudio({ entries, onRefresh, onError }: AdminStudioProps) {
     queryKey: ['studio-media'],
     queryFn: () => api<MediaAsset[]>('media'),
   });
+  const officialSources = useQuery<OfficialSource[]>({
+    queryKey: ['studio-official-sources'],
+    queryFn: () => api<OfficialSource[]>('admin/content/official-sources'),
+  });
+
+  async function importOfficialDraft(source: OfficialSource) {
+    setImportingSource(source.key);
+    onError('');
+    try {
+      await api('admin/content/official-sources/' + encodeURIComponent(source.key), 'POST');
+      onRefresh();
+    } catch (err) {
+      onError(err instanceof Error ? err.message : 'Could not import the draft.');
+    } finally {
+      await officialSources.refetch();
+      setImportingSource(null);
+    }
+  }
 
   const sectionOptions = SECTION_DEFS.map((s) => s.name);
   const publishedCount = entries.filter((e) => e.published).length;
@@ -171,6 +200,33 @@ export function AdminStudio({ entries, onRefresh, onError }: AdminStudioProps) {
         </div>
       </div>
 
+      <details className="studio-card border border-line bg-surface px-4">
+        <summary className="flex min-h-[44px] cursor-pointer items-center font-semibold">Official TGPCET sources</summary>
+        {officialSources.isError && <p className="pb-3 text-sm text-muted">Source previews could not be loaded.</p>}
+        {officialSources.isPending && <p className="pb-3 text-sm text-muted">Loading source previews…</p>}
+        <ul className="divide-y divide-line">
+          {officialSources.data?.map((source) => (
+            <li key={source.key} className="grid gap-2 py-3 sm:grid-cols-[1fr_auto]">
+              <div>
+                <h3 className="font-semibold">{source.title}</h3>
+                <p className="whitespace-pre-line text-sm text-muted">{source.body}</p>
+                <a href={source.url} className="text-sm text-accent-text underline">
+                  TGPCET CSE · Verified {source.verified_on}
+                </a>
+              </div>
+              <button
+                type="button"
+                disabled={source.existing_id !== null || importingSource !== null}
+                onClick={() => void importOfficialDraft(source)}
+                className="studio-btn min-h-[44px] self-center border border-line px-3 text-sm disabled:opacity-60"
+              >
+                {source.existing_id !== null ? 'In Content Studio' : importingSource === source.key ? 'Importing…' : 'Import draft'}
+              </button>
+            </li>
+          ))}
+        </ul>
+      </details>
+
       {/* Editor + Media Library Split */}
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-[1.25fr_1fr]">
         <form
@@ -277,7 +333,7 @@ export function AdminStudio({ entries, onRefresh, onError }: AdminStudioProps) {
             />
             <input
               type="file"
-              accept=".png,.jpg,.jpeg,.webp,.svg,.pdf"
+              accept=".png,.jpg,.jpeg,.webp,.pdf"
               onChange={(e) => setMediaFile(e.target.files?.[0] || null)}
               className="text-xs"
             />

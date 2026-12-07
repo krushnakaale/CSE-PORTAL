@@ -2,7 +2,6 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowUp, ExternalLink, Globe, MoreVertical, X } from 'lucide-react';
 import { User } from '../../types';
-import { useTheme } from '../../themes/ThemeContext';
 import { sectionPath } from '../../routes/sections';
 import { ModalDialog } from '../ui/UiPrimitives';
 
@@ -34,7 +33,6 @@ const DEVELOPER_LINKS = [
 ];
 
 export function Footer({ user }: { user: User | null }) {
-  const { theme } = useTheme();
   const [overflowOpen, setOverflowOpen] = useState(false);
   const [policyModal, setPolicyModal] = useState<'privacy' | 'terms' | null>(null);
   const menuContainerRef = useRef<HTMLDivElement>(null);
@@ -121,7 +119,7 @@ export function Footer({ user }: { user: User | null }) {
               <div>
                 <p className="text-xs font-extrabold uppercase tracking-wider text-ink">CSE-PORTAL Directory</p>
                 <p className="text-[11px] text-muted">
-                  Dept. of CSE · Theme: {theme}
+                  Dept. of CSE
                 </p>
               </div>
               <button
@@ -305,7 +303,6 @@ export function Footer({ user }: { user: User | null }) {
               </p>
               <div className="inline-flex items-center gap-2 rounded-full border border-line bg-bg px-3 py-1.5 text-xs font-semibold text-muted">
                 <span className="h-2 w-2 rounded-full bg-accent" aria-hidden="true" />
-                <span>Theme: {theme}</span>
               </div>
             </div>
 

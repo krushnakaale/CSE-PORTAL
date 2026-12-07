@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { Bell, BookOpen, ChevronDown, Home, LayoutGrid, LogIn, Menu, Search, UserCheck, X } from 'lucide-react';
-import { APPEARANCE_MODES, AppearanceMode, THEMES, User } from '../../types';
+import { APPEARANCE_MODES, AppearanceMode, User } from '../../types';
 import { useTheme } from '../../themes/ThemeContext';
 import { ALL_PUBLIC_PATHS, sectionPath } from '../../routes/sections';
 
@@ -49,7 +49,7 @@ export function Navbar({ user, onOpenSearch }: NavbarProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const exploreRef = useRef<HTMLDivElement>(null);
   const location = useLocation();
-  const { theme, mode, setTheme, setMode } = useTheme();
+  const { mode, setMode } = useTheme();
 
   useEffect(() => {
     setExploreOpen(false);
@@ -82,10 +82,10 @@ export function Navbar({ user, onOpenSearch }: NavbarProps) {
     <>
     <header className="sticky top-0 z-40 border-b border-line bg-surface/90 backdrop-blur-md shadow-xs">
       {/* Top Institutional Utility Bar */}
-      <div className="hidden border-b border-line bg-accent/5 text-xs text-muted sm:block">
-        <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-4 px-4 py-1 sm:px-8 lg:px-14">
+      <div className="hidden w-full border-b border-line bg-accent/5 text-xs text-muted lg:block">
+        <div className="mx-auto flex max-w-[1440px] items-center justify-between min-h-[28px] gap-4 lg:px-8 xl:px-14">
           <span className="font-medium tracking-wide">
-            Department of Computer Science &amp; Engineering · Learn. Innovate. Lead.
+            Tulsiramji Gaikwad-Patil College of Engineering and Technology, Nagpur
           </span>
           <div className="flex items-center gap-5 font-semibold">
             <Link to="/notices" className="transition-colors hover:text-accent-text">
@@ -215,25 +215,12 @@ export function Navbar({ user, onOpenSearch }: NavbarProps) {
             </kbd>
           </button>
 
-          <div className="hidden items-center gap-1.5 lg:flex">
-            <select
-              aria-label="Color theme"
-              value={theme}
-              onChange={(e) => setTheme(e.target.value)}
-              className="max-w-[125px] rounded-lg bg-bg px-2 py-1.5 text-xs font-semibold"
-            >
-              {THEMES.map((t) => (
-                <option key={t} value={t}>
-                  {t}
-                </option>
-              ))}
-            </select>
-
+          <div className="flex items-center">
             <select
               aria-label="Appearance mode"
               value={mode}
               onChange={(e) => setMode(e.target.value as AppearanceMode)}
-              className="rounded-lg bg-bg px-2 py-1.5 text-xs font-semibold"
+              className="min-h-[44px] max-w-[82px] rounded-lg bg-bg px-1 text-xs font-semibold sm:max-w-none sm:px-2"
             >
               {APPEARANCE_MODES.map((m) => (
                 <option key={m} value={m}>
@@ -245,6 +232,7 @@ export function Navbar({ user, onOpenSearch }: NavbarProps) {
 
           <Link
             to={user ? '/portal' : '/login'}
+            aria-label={user ? 'Portal workspace' : 'Sign in'}
             aria-current={
               user
                 ? location.pathname.startsWith('/portal')
@@ -254,15 +242,16 @@ export function Navbar({ user, onOpenSearch }: NavbarProps) {
                 ? 'page'
                 : undefined
             }
-            className="studio-btn inline-flex min-h-[44px] items-center gap-1.5 whitespace-nowrap bg-accent px-3 py-2 text-xs font-bold text-white shadow-xs transition hover:brightness-90 sm:gap-2 sm:px-4"
+            className="studio-btn inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 whitespace-nowrap bg-accent px-2 py-2 text-xs font-bold text-white shadow-xs transition hover:brightness-90 sm:gap-2 sm:px-4"
           >
             {user ? (
               <>
                 <span
-                  className="h-2 w-2 rounded-full bg-emerald-400 ring-2 ring-white/30"
+                  className="hidden h-2 w-2 rounded-full bg-emerald-400 ring-2 ring-white/30 sm:inline-block"
                   aria-hidden="true"
                 />
-                Portal · {user.role.toUpperCase()}
+                <UserCheck className="h-4 w-4 sm:hidden" aria-hidden="true" />
+                <span className="hidden sm:inline">Portal · {user.role.toUpperCase()}</span>
               </>
             ) : (
               'Sign in'
@@ -305,36 +294,6 @@ export function Navbar({ user, onOpenSearch }: NavbarProps) {
                 </Link>
               );
             })}
-          </div>
-          <div className="grid grid-cols-2 gap-3 border-t border-line pt-3">
-            <label className="flex flex-col gap-1 text-xs font-semibold text-muted">
-              Theme
-              <select
-                value={theme}
-                onChange={(e) => setTheme(e.target.value)}
-                className="min-h-[44px] w-full text-xs"
-              >
-                {THEMES.map((t) => (
-                  <option key={t} value={t}>
-                    {t}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="flex flex-col gap-1 text-xs font-semibold text-muted">
-              Appearance
-              <select
-                value={mode}
-                onChange={(e) => setMode(e.target.value as AppearanceMode)}
-                className="min-h-[44px] w-full text-xs"
-              >
-                {APPEARANCE_MODES.map((m) => (
-                  <option key={m} value={m}>
-                    {m.charAt(0).toUpperCase() + m.slice(1)}
-                  </option>
-                ))}
-              </select>
-            </label>
           </div>
         </div>
       )}

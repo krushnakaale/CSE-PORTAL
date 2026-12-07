@@ -1,11 +1,4 @@
-"""Idempotent, non-destructive demo dataset generator for TGPCET CSE-PORTAL.
-
-Usage examples (PowerShell from repository root or backend/):
-  $env:DEMO_SEED_PASSWORD = "YourStrongDemoPassword123!"
-  .\\backend\\.venv\\Scripts\\python.exe backend\\seed_demo_data.py --dry-run
-  .\\backend\\.venv\\Scripts\\python.exe backend\\seed_demo_data.py
-  .\\backend\\.venv\\Scripts\\python.exe backend\\seed_demo_data.py --confirm-atlas
-"""
+"""Generate and verify synthetic TGPCET records in the isolated MongoDB demo database."""
 
 from __future__ import annotations
 
@@ -13,120 +6,22 @@ import argparse
 import getpass
 import os
 import sys
-from collections import defaultdict
-from datetime import datetime, timedelta, timezone
+from io import BytesIO
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlparse
 
-BACKEND_DIR = Path(__file__).resolve().parent
-REPO_ROOT = BACKEND_DIR.parent
-PUBLIC_ASSETS_DIR = REPO_ROOT / 'frontend' / 'public'
+from openpyxl import load_workbook
+from pymongo import MongoClient, UpdateOne
+from pymongo.uri_parser import parse_uri
 
-if str(BACKEND_DIR) not in sys.path:
-    sys.path.insert(0, str(BACKEND_DIR))
+from app.core.config import DEMO_DATABASE_NAME
+from app.services.bulk_import_engine import build_export_bytes, parse_spreadsheet_upload
+from demo_dataset import AS_OF, DEMO_TAG, SESSION, STAMP, Dataset, build_dataset, validate_dataset
 
-from pymongo import ReturnDocument  # noqa: E402
 
-from app.core.config import MONGODB_DATABASE, MONGODB_URI, PUBLIC_STORAGE_DIR  # noqa: E402
-from app.database.mongo import client, db, init_db  # noqa: E402
-from app.schemas.auth import AdminUserCreate  # noqa: E402
-from app.schemas.portal import (  # noqa: E402
-    AssignmentCreate,
-    AttendanceBatchRequest,
-    AttendanceEntry,
-    EnquiryCreate,
-    EntrySchema,
-    ExamResultCreate,
-    FeedbackCreate,
-    NotificationCreate,
-    SubjectCreate,
-    TimetableSlotCreate,
-)
-from app.security.auth import hash_password  # noqa: E402
-
-DEMO_TAG = 'tgpcet-cse-demo-v1'
+DEMO_DATABASE = DEMO_DATABASE_NAME
+LOCAL_URI = 'mongodb://127.0.0.1:27017'
 NOTICE_BANNER = '[DEMO DATA — Synthetic showcase content, not official TGPCET records.]'
-VALID_ASSETS = {
-    '/academics/curriculum-preview.svg',
-    '/academics/calendar-preview.svg',
-    '/academics/btech-cse-curriculum-2026.pdf',
-    '/academics/even-sem-calendar-2026.pdf',
-    '/academics/lab-evaluation-rubrics.pdf',
-    '/showcase/ai-hpc-lab.svg',
-    '/showcase/systems-security-lab.svg',
-    '/showcase/iot-robotics-lab.svg',
-    '/showcase/gallery-hackathon.svg',
-    '/showcase/gallery-orientation.svg',
-    '/showcase/gallery-research.svg',
-    '/showcase/project-energy.svg',
-    '/showcase/project-devmentor.svg',
-    '/showcase/project-medvault.svg',
-    '/showcase/project-neuronav.svg',
-    *[f'/faculty/f{i}.svg' for i in range(1, 9)],
-}
-
-
-def _mask_mongo_target(uri: str) -> tuple[str, bool]:
-    parsed = urlparse(uri)
-    host = parsed.hostname or 'localhost'
-    scheme = parsed.scheme or 'mongodb'
-    is_atlas_or_remote = (
-        scheme == 'mongodb+srv'
-        or host not in {'localhost', '127.0.0.1', '::1'}
-    )
-    return f'{scheme}://{host}/{MONGODB_DATABASE}', is_atlas_or_remote
-
-
-def _resolve_demo_password(dry_run: bool) -> str:
-    env_pw = (os.getenv('DEMO_SEED_PASSWORD') or '').strip()
-    if env_pw:
-        if not 12 <= len(env_pw) <= 256:
-            raise ValueError('DEMO_SEED_PASSWORD must be between 12 and 256 characters.')
-        return env_pw
-    if dry_run:
-        return ''
-    if sys.stdin.isatty():
-        pw = getpass.getpass('Enter demo account password (12+ chars, used cleanly for seeded accounts): ')
-        if not 12 <= len(pw) <= 256:
-            raise ValueError('Demo password must contain 12-256 characters.')
-        return pw
-    raise RuntimeError(
-        'Missing DEMO_SEED_PASSWORD environment variable in non-interactive mode. '
-        'Set $env:DEMO_SEED_PASSWORD (12+ chars) or run interactively.'
-    )
-
-
-def _compute_grade(pct: float) -> str:
-    if pct >= 90:
-        return 'O'
-    if pct >= 80:
-        return 'A+'
-    if pct >= 70:
-        return 'A'
-    if pct >= 60:
-        return 'B+'
-    if pct >= 50:
-        return 'B'
-    if pct >= 40:
-        return 'P'
-    return 'F'
-
-
-def _working_days(end_date: datetime, count: int) -> list[str]:
-    days: list[str] = []
-    cur = end_date
-    while len(days) < count:
-        if cur.weekday() < 5:  # Mon-Fri
-            days.append(cur.strftime('%Y-%m-%d'))
-        cur -= timedelta(days=1)
-    days.reverse()
-    return days
-
-
-# ---------------------------------------------------------------------------
-# Builders (Templates & Loops — Zero Static JSON Blobs)
-# ---------------------------------------------------------------------------
 
 
 def build_faculty_profiles() -> list[dict[str, Any]]:
@@ -163,125 +58,6 @@ def build_faculty_profiles() -> list[dict[str, Any]]:
             'bio': f'{NOTICE_BANNER} Mentors TGPCET CSE demo cohorts in {spec.split(",")[0]} and oversees student project studios.',
         })
     return profiles
-
-
-def build_subjects(faculty_handles: list[str]) -> list[dict[str, Any]]:
-    sem_catalog = [
-        ('Semester I', [('CS101', 'Programming in C & Problem Solving', 4), ('CS102', 'Digital Logic & Computer Organization', 4), ('CS103', 'Discrete Mathematical Structures', 3)]),
-        ('Semester II', [('CS201', 'Data Structures & Memory Algorithms', 4), ('CS202', 'Object-Oriented Programming Systems', 4), ('CS203', 'Python & Data Visualization Studio', 3)]),
-        ('Semester III', [('CS301', 'Computer Architecture & Microprocessors', 4), ('CS302', 'Formal Languages & Automata Theory', 3), ('CS303', 'Unix Systems & Shell Engineering', 3)]),
-        ('Semester IV', [('CS401', 'Design & Analysis of Algorithms', 4), ('CS402', 'Database Management Systems', 4), ('CS403', 'Software Engineering & Testing', 3)]),
-        ('Semester V', [('CS501', 'Theory of Computation & Compilers', 4), ('CS502', 'Computer Networks & Protocols', 4), ('CS503', 'Artificial Intelligence Foundations', 3)]),
-        ('Semester VI', [('CS601', 'Operating Systems & Kernel Design', 4), ('CS602', 'Machine Learning & Deep Learning', 4), ('CS603', 'Full-Stack Web & FastAPI Systems', 3)]),
-        ('Semester VII', [('CS701', 'Cloud Native & Distributed Systems', 4), ('CS702', 'Cryptography & Zero-Trust Security', 4), ('CS703', 'Edge Computing & IoT Architecture', 3)]),
-        ('Semester VIII', [('CS801', 'Scalable MLOps & Production Systems', 4), ('CS802', 'Information Retrieval & LLM Systems', 3), ('CS803', 'Major Capstone Engineering Project', 6)]),
-    ]
-    subjects: list[dict[str, Any]] = []
-    f_idx = 0
-    for sem, courses in sem_catalog:
-        for code, name, credits in courses:
-            subjects.append({
-                'code': code,
-                'name': name,
-                'semester': sem,
-                'credits': credits,
-                'faculty_username': faculty_handles[f_idx % len(faculty_handles)],
-            })
-            f_idx += 1
-    return subjects
-
-
-def build_demo_users(faculty_profiles: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    first_names = ['Aarav', 'Diya', 'Ishaan', 'Anika', 'Vihaan', 'Saanvi', 'Advait', 'Myra', 'Reyansh', 'Kavya', 'Arjun', 'Riya', 'Shaurya', 'Tara', 'Pranav']
-    last_names = ['Desai', 'Pande', 'Kulkarni', 'Nemade', 'Raut', 'Wagh', 'Bhosale', 'Gajbhiye', 'Thakre', 'Agrawal', 'Jain', 'Tiwari']
-
-    users: list[dict[str, Any]] = [
-        {
-            'username': 'demo_admin',
-            'role': 'admin',
-            'full_name': 'TGPCET Portal Demo Administrator',
-            'email': 'demo_admin@example.com',
-            'employee_id': 'DEMO-ADM-001',
-            'designation': 'Portal Administrator (Demo)',
-            'department': 'Computer Science & Engineering',
-            'office_location': 'Admin Cell, Block A',
-            'phone': '+91 712 200 4001',
-            'bio': f'{NOTICE_BANNER} Administrative demonstration account.',
-            'active': True,
-        },
-        {
-            'username': 'demo_hod',
-            'role': 'hod',
-            'full_name': faculty_profiles[0]['full_name'],
-            'email': 'demo_hod@example.com',
-            'employee_id': 'DEMO-HOD-001',
-            'designation': 'Professor & Head of Department (Demo)',
-            'department': 'Computer Science & Engineering',
-            'office_location': faculty_profiles[0]['office'],
-            'phone': faculty_profiles[0]['phone'],
-            'bio': faculty_profiles[0]['bio'],
-            'active': True,
-        },
-    ]
-
-    for i, fp in enumerate(faculty_profiles, start=1):
-        users.append({
-            'username': fp['username'],
-            'role': 'faculty',
-            'full_name': fp['full_name'],
-            'email': fp['email'],
-            'employee_id': f'DEMO-FAC-{i:03d}',
-            'designation': fp['designation'],
-            'department': 'Computer Science & Engineering',
-            'office_location': fp['office'],
-            'phone': fp['phone'],
-            'bio': fp['bio'],
-            'active': True,
-        })
-
-    # 60 synthetic students evenly across 4 even semesters (II, IV, VI, VIII) & 2 divisions (A, B)
-    cohorts = [
-        ('Semester II', 'FY', '2025-26'),
-        ('Semester IV', 'SY', '2025-26'),
-        ('Semester VI', 'TY', '2025-26'),
-        ('Semester VIII', 'BE', '2025-26'),
-    ]
-    for s_idx in range(1, 61):
-        sem, yr_code, ay = cohorts[(s_idx - 1) // 15]
-        within = (s_idx - 1) % 15
-        div = 'A' if within < 8 else 'B'
-        div_roll = (within + 1) if div == 'A' else (within - 7)
-        fn = first_names[(s_idx - 1) % len(first_names)]
-        ln = last_names[((s_idx - 1) * 5) % len(last_names)]
-        uname = f'demo_stu_{s_idx:02d}'
-        users.append({
-            'username': uname,
-            'role': 'student',
-            'full_name': f'{fn} {ln}',
-            'email': f'{uname}@example.com',
-            'enrollment_number': f'TBCS25{s_idx:03d}',
-            'roll_number': f'{yr_code}-CSE-{div}-{div_roll:02d}',
-            'semester': sem,
-            'division': div,
-            'academic_year': ay,
-            'department': 'Computer Science & Engineering',
-            'phone': f'+91 90000 {s_idx:05d}',
-            'bio': f'{NOTICE_BANNER} {yr_code} CSE {sem} Division {div} demonstration student profile.',
-            'social_links': {
-                'github': f'https://github.com/example-{uname}',
-                'linkedin': f'https://www.linkedin.com/in/example-{uname}',
-                'portfolio': f'https://{uname}.example.com',
-                'orcid': '',
-            },
-            'notification_prefs': {
-                'email_alerts': True,
-                'academic_updates': True,
-                'event_reminders': s_idx % 3 != 0,
-                'notice_digest': True,
-            },
-            'active': s_idx not in {29, 59},  # Include 2 inactive alumni/demo flags for directory testing
-        })
-    return users
 
 
 def build_public_cms_entries(faculty_profiles: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -518,709 +294,181 @@ def build_public_cms_entries(faculty_profiles: list[dict[str, Any]]) -> list[dic
     return entries
 
 
-def build_conflict_free_timetable(subjects: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Construct conflict-free weekly slots for Semesters II, IV, VI, VIII (no room/faculty/class overlap)."""
-    by_sem: dict[str, list[dict[str, Any]]] = defaultdict(list)
-    for sub in subjects:
-        if sub['semester'] in {'Semester II', 'Semester IV', 'Semester VI', 'Semester VIII'}:
-            by_sem[sub['semester']].append(sub)
-
-    days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
-    # Distinct non-overlapping time bands per semester offset so faculty/room/semester never collide
-    time_bands = [
-        ('09:00', '10:00', 'Lecture'),
-        ('10:15', '11:15', 'Lecture'),
-        ('11:30', '12:30', 'Tutorial'),
-        ('13:30', '15:30', 'Practical'),
-        ('15:45', '16:45', 'Seminar'),
+def write_workbooks(data: Dataset, directory: Path) -> None:
+    directory.mkdir(parents=True, exist_ok=True)
+    students = [
+        [f'TBCS26{901 + i:03}', name, f'import-student-{i + 1}@example.com', f'0000090{i + 1:03}',
+         'A' if i < 3 else 'B', f'{91 + i % 3:02}']
+        for i, name in enumerate(('Nisha Khare', 'Aman Rege', 'Rucha Gupte', 'Soham Date', 'Isha Warde', 'Ayan Shirodkar'))
     ]
-    rooms = ['B-101', 'B-102', 'B-201', 'B-202', 'AI-Lab-1', 'Cloud-Lab-2', 'IoT-Lab-3', 'DB-Lab-4']
-
-    slots: list[dict[str, Any]] = []
-    occupied_room: set[tuple[str, str, str]] = set()
-    occupied_fac: set[tuple[str, str, str]] = set()
-    occupied_sem: set[tuple[str, str, str]] = set()
-
-    sems = sorted(by_sem.keys())
-    for sem_idx, sem in enumerate(sems):
-        sem_subjects = by_sem[sem]
-        # Give each active semester 6 weekly slots spread Mon-Sat
-        for slot_idx in range(6):
-            sub = sem_subjects[slot_idx % len(sem_subjects)]
-            day = days[(slot_idx + sem_idx) % len(days)]
-            # Pick first time band + room with zero conflict on faculty/sem/room
-            placed = False
-            for band_offset in range(len(time_bands)):
-                start, end, stype = time_bands[(slot_idx + sem_idx + band_offset) % len(time_bands)]
-                if slot_idx == 3:
-                    stype = 'Practical'
-                sem_key = (sem, day, f'{start}-{end}')
-                fac_key = (sub['faculty_username'], day, f'{start}-{end}')
-                if sem_key in occupied_sem or fac_key in occupied_fac:
-                    continue
-                for r in rooms:
-                    room_key = (r, day, f'{start}-{end}')
-                    if room_key not in occupied_room:
-                        occupied_sem.add(sem_key)
-                        occupied_fac.add(fac_key)
-                        occupied_room.add(room_key)
-                        slots.append({
-                            'semester': sem,
-                            'day': day,
-                            'start_time': start,
-                            'end_time': end,
-                            'subject_code': sub['code'],
-                            'faculty_username': sub['faculty_username'],
-                            'room': r,
-                            'slot_type': stype,
-                        })
-                        placed = True
-                        break
-                if placed:
-                    break
-            if not placed:
-                raise RuntimeError(f'Unable to place conflict-free slot for {sem} #{slot_idx}')
-    return slots
-
-
-def validate_all(
-    users: list[dict[str, Any]],
-    cms: list[dict[str, Any]],
-    subjects: list[dict[str, Any]],
-    timetable: list[dict[str, Any]],
-    attendance: list[dict[str, Any]],
-    assignments: list[dict[str, Any]],
-    results: list[dict[str, Any]],
-    enquiries: list[dict[str, Any]],
-    feedback: list[dict[str, Any]],
-    notifications: list[dict[str, Any]],
-    demo_pw: str,
-) -> None:
-    # 1. Unique user identifiers & Pydantic user validation
-    unames = [u['username'] for u in users]
-    assert len(unames) == len(set(unames)), 'Duplicate demo usernames generated'
-    enrolls = [u['enrollment_number'] for u in users if u.get('enrollment_number')]
-    assert len(enrolls) == len(set(enrolls)), 'Duplicate enrollment numbers generated'
-    sample_pw = demo_pw or 'ValidationPlaceholder123!'
-    for u in users[:5] + [users[-1]]:
-        AdminUserCreate(
-            username=u['username'],
-            role=u['role'],
-            password=sample_pw,
-            full_name=u['full_name'],
-            email=u['email'],
-            semester=u.get('semester', ''),
-            enrollment_number=u.get('enrollment_number', ''),
-            employee_id=u.get('employee_id', ''),
-            division=u.get('division', ''),
-            academic_year=u.get('academic_year', ''),
-        )
-
-    # 2. Verify all CMS entries, assets on disk & @example.com emails
-    for e in cms:
-        EntrySchema(title=e['title'], body=e['body'], category=e['category'], published=e['published'])
-        for token in ('/academics/', '/faculty/', '/showcase/'):
-            if token in e['body']:
-                for line in e['body'].splitlines():
-                    for part in line.split():
-                        if part.startswith(token):
-                            clean = part.rstrip('.,;')
-                            assert clean in VALID_ASSETS, f'Unverified asset reference: {clean}'
-                            disk_file = PUBLIC_ASSETS_DIR / clean.lstrip('/')
-                            assert disk_file.is_file(), f'Missing public asset on disk: {disk_file}'
-
-    # 3. Validate Subjects, Timetable conflicts (room/faculty/semester overlaps)
-    sub_codes = {s['code'] for s in subjects}
-    assert len(sub_codes) == len(subjects), 'Duplicate subject codes'
-    for s in subjects:
-        SubjectCreate(**s)
-
-    by_day: dict[str, list[dict[str, Any]]] = defaultdict(list)
-    for slot in timetable:
-        TimetableSlotCreate(**slot)
-        assert slot['start_time'] < slot['end_time']
-        assert slot['subject_code'] in sub_codes
-        for other in by_day[slot['day']]:
-            if slot['start_time'] < other['end_time'] and slot['end_time'] > other['start_time']:
-                assert slot['room'].lower() != other['room'].lower(), f'Room conflict in {slot}'
-                assert slot['faculty_username'].lower() != other['faculty_username'].lower(), f'Faculty conflict in {slot}'
-                assert slot['semester'].lower() != other['semester'].lower(), f'Class conflict in {slot}'
-        by_day[slot['day']].append(slot)
-
-    # 4. Attendance uniqueness & schema check
-    att_keys = {(a['subject_code'], a['date'], a['student']) for a in attendance}
-    assert len(att_keys) == len(attendance), 'Duplicate attendance composite keys'
-    if attendance:
-        first_att = attendance[0]
-        AttendanceBatchRequest(
-            subject_code=first_att['subject_code'],
-            date=first_att['date'],
-            records=[AttendanceEntry(student=first_att['student'], status=first_att['status'])],
-            remarks=first_att['remarks'],
-        )
-
-    # 5. Assignments, Results, Comms schema validation
-    for a in assignments:
-        AssignmentCreate(
-            subject_code=a['subject_code'],
-            title=a['title'],
-            instructions=a['instructions'],
-            due_date=a['due_date'],
-            max_marks=a['max_marks'],
-        )
-    res_keys = {(r['student'], r['semester'], r['subject_code'], r['exam_type']) for r in results}
-    assert len(res_keys) == len(results), 'Duplicate exam result keys'
-    for r in results[:20]:
-        ExamResultCreate(
-            student=r['student'],
-            semester=r['semester'],
-            subject_code=r['subject_code'],
-            exam_type=r['exam_type'],
-            marks_obtained=r['marks_obtained'],
-            max_marks=r['max_marks'],
-            published=r['published'],
-        )
-    for eq in enquiries:
-        EnquiryCreate(name=eq['name'], email=eq['email'], topic=eq['topic'], message=eq['message'])
-    for fb in feedback:
-        FeedbackCreate(category=fb['category'], subject=fb['subject'], message=fb['message'], rating=fb['rating'])
-    for n in notifications:
-        NotificationCreate(title=n['title'], message=n['message'], target_role=n['target_role'], priority=n['priority'])
-
-
-def seed_all(args: argparse.Namespace) -> None:
-    target_desc, is_remote = _mask_mongo_target(MONGODB_URI)
-    demo_pw = _resolve_demo_password(args.dry_run)
-
-    if is_remote and not args.dry_run and not args.confirm_atlas:
-        if not sys.stdin.isatty():
-            raise SystemExit(
-                f'Refusing remote/Atlas write ({target_desc}) without --confirm-atlas flag.'
-            )
-        reply = input(f'Confirm inserting demo records into Atlas target [{target_desc}]? Type YES to proceed: ').strip()
-        if reply != 'YES':
-            raise SystemExit('Aborted by user.')
-
-    now = datetime.now(timezone.utc)
-    faculty_profiles = build_faculty_profiles()
-    faculty_handles = [fp['username'] for fp in faculty_profiles]
-    users = build_demo_users(faculty_profiles)
-    subjects = build_subjects(faculty_handles)
-    cms = build_public_cms_entries(faculty_profiles)
-    timetable = build_conflict_free_timetable(subjects)
-
-    students = [u for u in users if u['role'] == 'student']
-    subs_by_sem: dict[str, list[dict[str, Any]]] = defaultdict(list)
-    for s in subjects:
-        subs_by_sem[s['semester']].append(s)
-
-    # 30 working days attendance for all 60 students across their first active semester subject (60 * 30 = 1800)
-    work_dates = _working_days(now, 30)
-    attendance: list[dict[str, Any]] = []
-    for s_idx, stu in enumerate(students):
-        sem_subs = subs_by_sem[stu['semester']]
-        primary_sub = sem_subs[s_idx % len(sem_subs)]
-        for d_idx, dt_str in enumerate(work_dates):
-            # Deterministic attendance rate (~80-95%, with a few realistic <75% students)
-            mod = (s_idx * 7 + d_idx * 3) % 20
-            if s_idx % 12 == 0 and mod < 7:
-                st = 'absent'
-            elif mod == 0:
-                st = 'absent'
-            elif mod == 1:
-                st = 'leave'
-            else:
-                st = 'present'
-            attendance.append({
-                'subject_code': primary_sub['code'],
-                'date': dt_str,
-                'student': stu['username'],
-                'status': st,
-                'remarks': f'{DEMO_TAG}: Lecture & lab roll call',
-                'marked_by': primary_sub['faculty_username'],
-            })
-
-    # Structured Assignments (12) + Graded/Submitted Submissions (120)
-    due_base = (now + timedelta(days=14)).strftime('%Y-%m-%d')
-    assignments: list[dict[str, Any]] = []
-    for idx, sem in enumerate(('Semester II', 'Semester IV', 'Semester VI', 'Semester VIII')):
-        for sub in subs_by_sem[sem]:
-            assignments.append({
-                'subject_code': sub['code'],
-                'title': f'{sub["code"]} Lab Sprint & Engineering Report ({sem} Demo)',
-                'instructions': f'{NOTICE_BANNER} Implement benchmark exercises for {sub["name"]} and submit Git link + PDF summary.',
-                'due_date': due_base if idx % 2 == 0 else (now + timedelta(days=21)).strftime('%Y-%m-%d'),
-                'max_marks': 25,
-                'faculty_username': sub['faculty_username'],
-            })
-
-    # Examination Results across active subjects for all 60 students (180 records, Mid-Sem + Practical + Draft Internal)
-    results: list[dict[str, Any]] = []
-    for s_idx, stu in enumerate(students):
-        sem_subs = subs_by_sem[stu['semester']]
-        for sub_pos, sub in enumerate(sem_subs):
-            max_m = 30.0 if sub_pos < 2 else 50.0
-            etype = 'Mid-Sem' if sub_pos < 2 else 'Internal'
-            raw_ratio = 0.58 + (((s_idx * 11 + sub_pos * 7) % 39) / 100.0)
-            obtained = round(max_m * min(raw_ratio, 0.98), 1)
-            pct = round((obtained / max_m) * 100, 1)
-            results.append({
-                'student': stu['username'],
-                'semester': stu['semester'],
-                'subject_code': sub['code'],
-                'exam_type': etype,
-                'marks_obtained': obtained,
-                'max_marks': max_m,
-                'percentage': pct,
-                'grade': _compute_grade(pct),
-                'published': sub_pos < 2,  # Mid-Sem published; 3rd subject remains draft for grading workflow
-                'owner': sub['faculty_username'],
-            })
-
-    # Legacy Academic History (12 records)
-    legacy_academic = [
-        {
-            'kind': ['attendance', 'timetable', 'assignments', 'results'][i % 4],
-            'title': f'Demo Academic Summary #{i + 1:02d} — {students[i * 5]["semester"]}',
-            'details': f'{NOTICE_BANNER} Historical cohort archive item for {students[i * 5]["full_name"]} ({students[i * 5]["roll_number"]}).',
-            'student': students[i * 5]['username'] if (i % 4 in {0, 3}) else '',
-            'owner': faculty_handles[i % len(faculty_handles)],
-        }
-        for i in range(12)
-    ]
-
-    # Enquiries (6), Feedback (8), Notifications (8)
-    enquiries = [
-        {'name': f'Demo Visitor {i}', 'email': f'visitor{i}@example.com', 'topic': t,
-         'message': f'{NOTICE_BANNER} Demonstration admission & curriculum inquiry regarding {t} track at TGPCET CSE.',
-         'status': ['open', 'in_review', 'resolved'][i % 3],
-         'response_note': '' if i % 3 == 0 else 'Reviewed by demo coordinator.'}
-        for i, t in enumerate(['B.Tech CSE Curriculum', 'Laboratory Facilities', 'Summer Internship NOC', 'Transfer Credits', 'Hackathon Sponsorship', 'Research Collaboration'], start=1)
-    ]
-    feedback_items = [
-        {'username': students[i * 7]['username'], 'role': 'student',
-         'category': ['Academic', 'Laboratory', 'Event', 'Portal', 'General'][i % 5],
-         'subject': f'Demo Portal & Lab Feedback #{i + 1}',
-         'message': f'{NOTICE_BANNER} Demonstration student feedback appreciating structured timetable views and lab tooling.',
-         'rating': 4 + (i % 2),
-         'status': 'resolved' if i % 2 == 0 else 'open',
-         'reply': 'Acknowledged by demo department coordinator.' if i % 2 == 0 else ''}
-        for i in range(8)
-    ]
-    notifications = [
-        {'title': f'Demo Announcement #{i + 1}: {ttl}',
-         'message': f'{NOTICE_BANNER} Targeted portal notification for {role} cohort.',
-         'target_role': role,
-         'priority': prio,
-         'created_by': 'demo_hod' if role in {'student', 'faculty'} else 'demo_admin',
-         'read_by': []}
-        for i, (ttl, role, prio) in enumerate([
-            ('Even Term Demo Data Initialized', 'all', 'info'),
-            ('Semester Practical Evaluation Schedule', 'student', 'important'),
-            ('Mid-Sem Draft Marks Moderation Open', 'faculty', 'urgent'),
-            ('Department Accreditation Audit Prep Review', 'hod', 'important'),
-            ('Portal Encryption & Key Rotation Health Check', 'admin', 'info'),
-            ('CodeSprint Hackathon Team Registration Open', 'student', 'info'),
-            ('Lab Attendance Defaulter Review Notice', 'faculty', 'important'),
-            ('Weekly Backup Export Verification Complete', 'admin', 'info'),
+    faculty = [
+        [f'AT00900{i + 1}', name, f'import-faculty-{i + 1}@example.com', f'0000190{i + 1:03}', designation]
+        for i, (name, designation) in enumerate([
+            ('Pranali Barve', 'Professor'), ('Ajit Kamat', 'Associate Professor'), ('Manasi Purohit', 'Assistant Professor'),
         ])
     ]
-
-    # Built-in Demo Themes metadata (custom draft/unpublished presets, keeping default intact)
-    demo_themes = [
-        {'slug': 'tgpcet-demo-navy', 'name': 'TGPCET Academic Navy (Demo)', 'accent': '#1d4ed8', 'accent_dark': '#60a5fa',
-         'card_radius_px': 12, 'button_radius_px': 8, 'font_heading': 'Plus Jakarta Sans', 'published': False},
-        {'slug': 'tgpcet-demo-teal', 'name': 'TGPCET Compute Teal (Demo)', 'accent': '#0f766e', 'accent_dark': '#2dd4bf',
-         'card_radius_px': 10, 'button_radius_px': 8, 'font_heading': 'Inter', 'published': False},
-    ]
-
-    validate_all(
-        users, cms, subjects, timetable, attendance, assignments,
-        results, enquiries, feedback_items, notifications, demo_pw,
-    )
-
-    planned_counts = {
-        'users': len(users),
-        'student_master': len(students) + 5,
-        'user_preferences': len(users),
-        'content': len(cms),
-        'content_revisions': len(cms),
-        'subjects': len(subjects),
-        'timetable': len(timetable),
-        'attendance': len(attendance),
-        'assignments': len(assignments),
-        'assignment_submissions': len(assignments) * 10,
-        'results': len(results),
-        'academic': len(legacy_academic),
-        'event_registrations': 30,
-        'feedback': len(feedback_items),
-        'enquiries': len(enquiries),
-        'notifications': len(notifications),
-        'themes': len(demo_themes),
-        'media': 6,
-        'audit_logs': 12,
-    }
-
-    print(f'Target DB       : {target_desc}')
-    print(f'Validation      : PASSED (schemas, uniqueness, conflict-free timetable, asset files verified)')
-    if args.dry_run:
-        print('Mode            : DRY-RUN (zero MongoDB writes performed)')
-        for coll, cnt in planned_counts.items():
-            print(f'  {coll:<24} planned_demo_records={cnt}')
-        return
-
-    # ------------------------------------------------------------------
-    # Live Idempotent MongoDB Upserts (non-destructive to non-demo rows)
-    # ------------------------------------------------------------------
-    init_db()
-    inserted_counts: dict[str, int] = defaultdict(int)
-
-    # 1. Users & Preferences (hash per user with unique Argon2 salt only for newly inserted users)
-    theme_names = ['Academic Blue', 'Noir Minimal', 'Emerald Tech', 'Royal Indigo', 'Modern Slate', 'Academic Maroon']
-    mode_names = ['light', 'dark', 'system']
-    user_ids: dict[str, Any] = {}
-    for u_idx, u in enumerate(users):
-        existing = db.users.find_one({'username': u['username']}, {'_id': 1})
-        if existing:
-            user_ids[u['username']] = existing['_id']
-        else:
-            doc = {
-                **u,
-                'password': hash_password(demo_pw),
-                'demo_tag': DEMO_TAG,
-                'created_at': now,
-                'updated_at': now,
-            }
-            res = db.users.insert_one(doc)
-            user_ids[u['username']] = res.inserted_id
-            inserted_counts['users'] += 1
-
-        pref_res = db.user_preferences.update_one(
-            {'username': u['username']},
-            {
-                '$setOnInsert': {
-                    'username': u['username'],
-                    'theme': theme_names[u_idx % len(theme_names)],
-                    'mode': mode_names[u_idx % len(mode_names)],
-                    'demo_tag': DEMO_TAG,
-                    'updated_at': now,
-                }
-            },
-            upsert=True,
-        )
-        if pref_res.upserted_id:
-            inserted_counts['user_preferences'] += 1
-
-    # 1b. Student Master Records (matching all 60 students + 5 unclaimed TBCS25061..065 for signup testing)
-    roman_num_map = {'Semester I': 1, 'Semester II': 2, 'Semester III': 3, 'Semester IV': 4, 'Semester V': 5, 'Semester VI': 6, 'Semester VII': 7, 'Semester VIII': 8}
-    year_study_map = {1: 'First Year', 2: 'First Year', 3: 'Second Year', 4: 'Second Year', 5: 'Third Year', 6: 'Third Year', 7: 'Final Year', 8: 'Final Year'}
-    for s_idx, stu in enumerate(students, start=1):
-        sem_n = roman_num_map.get(stu['semester'], 2)
-        div = stu['division']
-        sm_res = db.student_master.update_one(
-            {'enrollment_number': stu['enrollment_number']},
-            {
-                '$setOnInsert': {
-                    'student_id': f'STU-DEMO-{s_idx:03d}',
-                    'enrollment_number': stu['enrollment_number'],
-                    'roll_number': stu['roll_number'],
-                    'full_name': stu['full_name'],
-                    'registered_email': stu['email'],
-                    'registered_email_lower': stu['email'].lower(),
-                    'department': stu['department'],
-                    'admission_year': '2025',
-                    'academic_year': stu['academic_year'],
-                    'batch': f'{div}{((s_idx - 1) % 3) + 1}',
-                    'current_semester': stu['semester'],
-                    'semester_num': sem_n,
-                    'year_of_study': year_study_map.get(sem_n, 'First Year'),
-                    'division': div,
-                    'academic_status': 'active',
-                    'account_status': 'active' if stu.get('active', True) else 'deactivated',
-                    'claimed_username': stu['username'],
-                    'demo_tag': DEMO_TAG,
-                    'created_by': 'demo_admin',
-                    'created_at': now,
-                    'updated_at': now,
-                }
-            },
-            upsert=True,
-        )
-        if sm_res.upserted_id:
-            inserted_counts['student_master'] += 1
-
-    # 5 unclaimed master records ready for verifying Student Signup workflow end-to-end
-    unclaimed_sems = [('Semester II', 2, 'A'), ('Semester IV', 4, 'A'), ('Semester VI', 6, 'B'), ('Semester VIII', 8, 'A'), ('Semester I', 1, 'B')]
-    for idx_u, (u_sem, u_num, u_div) in enumerate(unclaimed_sems, start=61):
-        u_enroll = f'TBCS25{idx_u:03d}'
-        u_email = f'demo_candidate_{idx_u:02d}@example.com'
-        sm_u = db.student_master.update_one(
-            {'enrollment_number': u_enroll},
-            {
-                '$setOnInsert': {
-                    'student_id': f'STU-DEMO-{idx_u:03d}',
-                    'enrollment_number': u_enroll,
-                    'roll_number': f'CAND-{idx_u:02d}',
-                    'full_name': f'Candidate Demo {idx_u:02d}',
-                    'registered_email': u_email,
-                    'registered_email_lower': u_email,
-                    'department': 'Computer Science & Engineering',
-                    'admission_year': '2025',
-                    'academic_year': '2025-26',
-                    'batch': f'{u_div}1',
-                    'current_semester': u_sem,
-                    'semester_num': u_num,
-                    'year_of_study': year_study_map[u_num],
-                    'division': u_div,
-                    'academic_status': 'active',
-                    'account_status': 'unregistered',
-                    'claimed_username': '',
-                    'demo_tag': DEMO_TAG,
-                    'created_by': 'demo_admin',
-                    'created_at': now,
-                    'updated_at': now,
-                }
-            },
-            upsert=True,
-        )
-        if sm_u.upserted_id:
-            inserted_counts['student_master'] += 1
-
-    # 2. Content & Content Revisions
-    event_ids: list[int] = []
-    for item in cms:
-        existing_c = db.content.find_one({'category': item['category'], 'title': item['title']}, {'id': 1})
-        if existing_c:
-            cid = existing_c['id']
-        else:
-            counter = db.counters.find_one_and_update(
-                {'_id': 'content'}, {'$inc': {'value': 1}}, upsert=True, return_document=ReturnDocument.AFTER,
-            )
-            cid = counter['value']
-            entry_doc = {
-                'id': cid,
-                **item,
-                'demo_tag': DEMO_TAG,
-                'created_at': now,
-                'updated_at': now,
-                'updated_by': 'demo_admin',
-            }
-            db.content.insert_one(entry_doc)
-            db.content_revisions.insert_one({
-                'content_id': cid,
-                'revision': 1,
-                'title': item['title'],
-                'body': item['body'],
-                'category': item['category'],
-                'published': item['published'],
-                'edited_by': 'demo_admin',
-                'action': 'create',
-                'demo_tag': DEMO_TAG,
-                'created_at': now,
-            })
-            inserted_counts['content'] += 1
-            inserted_counts['content_revisions'] += 1
-        if item['category'] == 'Events':
-            event_ids.append(cid)
-
-    # 3. Subjects
-    for sub in subjects:
-        r = db.subjects.update_one(
-            {'code': sub['code']},
-            {'$setOnInsert': {**sub, 'demo_tag': DEMO_TAG, 'created_by': 'demo_admin', 'created_at': now}},
-            upsert=True,
-        )
-        if r.upserted_id:
-            inserted_counts['subjects'] += 1
-
-    # 4. Timetable (insert only if same semester+day+start_time absent and no overlap exists in DB)
-    for slot in timetable:
-        if db.timetable.find_one({'semester': slot['semester'], 'day': slot['day'], 'start_time': slot['start_time']}):
+    staff = [row['username'] for row in data.rows['users'] if row['role'] == 'faculty' and row['active']]
+    teaching = []
+    for allocation in (row for row in data.rows['faculty_allocations'] if row['semester_num'] == 3):
+        if len(teaching) >= 3 and allocation['teaching_type'] != 'Practical':
             continue
-        overlap_hit = False
-        for ex in db.timetable.find({'day': slot['day']}):
-            if slot['start_time'] < ex['end_time'] and slot['end_time'] > ex['start_time']:
-                if (
-                    ex['room'].lower() == slot['room'].lower()
-                    or ex['faculty_username'].lower() == slot['faculty_username'].lower()
-                    or ex['semester'].lower() == slot['semester'].lower()
-                ):
-                    overlap_hit = True
-                    break
-        if not overlap_hit:
-            db.timetable.insert_one({**slot, 'demo_tag': DEMO_TAG, 'created_by': 'demo_hod', 'created_at': now})
-            inserted_counts['timetable'] += 1
+        alternate = next(user for user in staff if user != allocation['faculty_username'])
+        teaching.append([alternate, '3', allocation['division'], allocation['subject_code'],
+                         allocation['teaching_type'], allocation['batch']])
+    workbooks = [
+        ('Student_Registration', ['enrollment_id', 'name', 'email', 'phone', 'division', 'roll_number'], students,
+         ['Select academic session 2026-27, Semester 3 and division mode per row.', 'These identifiers are separate from seeded accounts.'],
+         [['BAD-ID', '', 'not-an-email', 'x', 'Z', '01']]),
+        ('Faculty_Registration', ['faculty_id', 'name', 'email', 'phone', 'designation'], faculty,
+         ['Select designation mode per row.', 'IDs are text in the AT plus six digits format.'],
+         [['AT1', 'Invalid Example', 'bad-email', 'x', 'Unknown Designation']]),
+        ('Faculty_Teaching_Allocation', ['faculty_id', 'semester', 'division', 'subject_code', 'type', 'batch'], teaching,
+         ['Load the demo subjects and accounts before previewing this file.', 'Select academic session 2026-27.'],
+         [['AT999999', '2', 'Z', 'MISSING01', 'Practical', '']]),
+    ]
+    for title, headers, rows, instructions, invalid in workbooks:
+        for suffix, sample in [('', rows), ('_Validation_Test', [rows[0], rows[0], *invalid])]:
+            workbook = load_workbook(BytesIO(build_export_bytes(headers, sample, fmt='xlsx', sheet_title='Data')))
+            notes = workbook.create_sheet('Instructions')
+            notes.append(['Isolated development demo only'])
+            for line in instructions:
+                notes.append([line])
+            if suffix:
+                notes.append(['This file intentionally includes a duplicate and an invalid record.'])
+            notes.column_dimensions['A'].width = 90
+            out = directory / f'{title}{suffix}.xlsx'
+            workbook.save(out)
+            parsed = parse_spreadsheet_upload(out.name, out.read_bytes())
+            if len(parsed) != len(sample):
+                raise ValueError(f'Workbook round-trip changed the row count for {out.name}.')
 
-    # 5. Attendance
-    for att in attendance:
-        r = db.attendance.update_one(
-            {'subject_code': att['subject_code'], 'date': att['date'], 'student': att['student']},
-            {'$setOnInsert': {**att, 'demo_tag': DEMO_TAG, 'created_at': now, 'updated_at': now}},
-            upsert=True,
-        )
-        if r.upserted_id:
-            inserted_counts['attendance'] += 1
 
-    # 6. Assignments & Student Submissions (10 students per assignment)
-    for asg_idx, asg in enumerate(assignments):
-        ex_asg = db.assignments.find_one({'subject_code': asg['subject_code'], 'title': asg['title']}, {'_id': 1})
-        if ex_asg:
-            asg_id_str = str(ex_asg['_id'])
-        else:
-            res_asg = db.assignments.insert_one({**asg, 'demo_tag': DEMO_TAG, 'created_at': now})
-            asg_id_str = str(res_asg.inserted_id)
-            inserted_counts['assignments'] += 1
+def demo_client(args):
+    uri = os.environ.get('DEMO_MONGODB_URI', LOCAL_URI)
+    if not uri.startswith(('mongodb://', 'mongodb+srv://')):
+        raise ValueError('DEMO_MONGODB_URI must be a MongoDB connection URI.')
+    if uri.startswith('mongodb+srv://') and not args.confirm_atlas:
+        raise ValueError('Remote demo access requires --confirm-atlas.')
+    target = parse_uri(uri, validate=True)
+    if target['database'] not in (None, DEMO_DATABASE):
+        raise ValueError(f'The connection URI may only select {DEMO_DATABASE}.')
+    local = uri.startswith('mongodb://') and len(target['nodelist']) == 1 and target['nodelist'][0][0] in {'127.0.0.1', 'localhost', '::1'}
+    if not local and not args.confirm_atlas:
+        raise ValueError('Remote demo access requires --confirm-atlas.')
+    options = {'directConnection': True} if local else {'tls': True}
+    return MongoClient(uri, tz_aware=True, serverSelectionTimeoutMS=5000, **options)
 
-        matching_students = [s for s in students if subs_by_sem[s['semester']] and asg['subject_code'] in {x['code'] for x in subs_by_sem[s['semester']]}]
-        for m_idx, stu in enumerate(matching_students[:10]):
-            graded = (m_idx + asg_idx) % 3 != 0
-            r_sub = db.assignment_submissions.update_one(
-                {'assignment_id': asg_id_str, 'student': stu['username']},
-                {
-                    '$setOnInsert': {
-                        'assignment_id': asg_id_str,
-                        'student': stu['username'],
-                        'submission_url': f'https://github.com/example-{stu["username"]}/{asg["subject_code"].lower()}-lab',
-                        'notes': f'{NOTICE_BANNER} Implemented solution and unit tests.',
-                        'is_late': False,
-                        'status': 'graded' if graded else 'submitted',
-                        'marks': 18 + ((m_idx + asg_idx) % 7) if graded else None,
-                        'feedback': 'Clean code structure and test coverage.' if graded else '',
-                        'graded_by': asg['faculty_username'] if graded else '',
-                        'graded_at': now if graded else None,
-                        'submitted_at': now - timedelta(hours=m_idx + 1),
-                        'demo_tag': DEMO_TAG,
-                    }
-                },
-                upsert=True,
-            )
-            if r_sub.upserted_id:
-                inserted_counts['assignment_submissions'] += 1
 
-    # 7. Results
-    for res_doc in results:
-        r_res = db.results.update_one(
-            {'student': res_doc['student'], 'semester': res_doc['semester'], 'subject_code': res_doc['subject_code'], 'exam_type': res_doc['exam_type']},
-            {'$setOnInsert': {**res_doc, 'demo_tag': DEMO_TAG, 'created_at': now, 'updated_at': now}},
-            upsert=True,
-        )
-        if r_res.upserted_id:
-            inserted_counts['results'] += 1
+def _seed_password() -> str:
+    from app.security.auth import validate_password_policy
 
-    # 8. Legacy Academic Records
-    for rec in legacy_academic:
-        if not db.academic.find_one({'kind': rec['kind'], 'title': rec['title']}):
-            db.academic.insert_one({**rec, 'demo_tag': DEMO_TAG, 'created_at': now})
-            inserted_counts['academic'] += 1
+    password = os.environ.get('DEMO_SEED_PASSWORD')
+    if password is None:
+        if not sys.stdin.isatty():
+            raise ValueError('Use an interactive terminal or set DEMO_SEED_PASSWORD for this process.')
+        password = getpass.getpass('Demo account password: ')
+        if password != getpass.getpass('Confirm demo account password: '):
+            raise ValueError('Passwords did not match.')
+    validate_password_policy(password)
+    return password
 
-    # 9. Event Registrations (30 registrations across students & seeded events)
-    if event_ids:
-        for reg_idx in range(30):
-            eid = event_ids[reg_idx % len(event_ids)]
-            stu = students[reg_idx % len(students)]
-            uid = user_ids[stu['username']]
-            reg_id = f'{eid}:{uid}'
-            if not db.event_registrations.find_one({'_id': reg_id}):
-                db.event_registrations.insert_one({
-                    '_id': reg_id,
-                    'event_id': eid,
-                    'username': stu['username'],
-                    'demo_tag': DEMO_TAG,
-                    'created': now - timedelta(hours=reg_idx),
-                })
-                inserted_counts['event_registrations'] += 1
 
-    # 10. Enquiries, Feedback, Notifications, Themes
-    for eq in enquiries:
-        if not db.enquiries.find_one({'email': eq['email'], 'topic': eq['topic']}):
-            db.enquiries.insert_one({**eq, 'demo_tag': DEMO_TAG, 'created_at': now, 'updated_at': now})
-            inserted_counts['enquiries'] += 1
+def apply_dataset(db, data: Dataset) -> int:
+    from app.database.mongo import init_db
+    from app.security.auth import hash_password
 
-    for fb in feedback_items:
-        if not db.feedback.find_one({'username': fb['username'], 'subject': fb['subject']}):
-            db.feedback.insert_one({**fb, 'demo_tag': DEMO_TAG, 'created_at': now, 'updated_at': now})
-            inserted_counts['feedback'] += 1
+    if db.name != DEMO_DATABASE:
+        raise ValueError('Refusing to write outside the dedicated demonstration database.')
+    marker = db.academic_years.find_one({'demo_tag': DEMO_TAG}, {'seed_batch': 1})
+    if marker and marker.get('seed_batch') != data.batch:
+        raise ValueError('A different demo profile already exists. Confirm a demo reset before switching profiles.')
+    current = db.academic_years.find_one({'year': SESSION, 'demo_tag': {'$ne': DEMO_TAG}})
+    if current:
+        raise ValueError('An existing academic configuration owns this session. Use an empty dedicated demo database.')
+    db.client.admin.command('ping')
+    existing_ids = {
+        row['_id'] for row in db.users.find({'demo_tag': DEMO_TAG, 'seed_batch': data.batch}, {'_id': 1})
+    }
+    password_accounts = [row for row in data.rows['users']
+                         if row['_id'] not in existing_ids and row['status'] != 'pending_activation']
+    password = _seed_password() if password_accounts else None
+    init_db(db, seed_defaults=False)
+    inserted = 0
+    for collection, rows in data.rows.items():
+        for offset in range(0, len(rows), 500):
+            commands = []
+            for row in rows[offset:offset + 500]:
+                document = row
+                if collection == 'users' and row['_id'] not in existing_ids:
+                    document = {**row, 'password': '' if row['status'] == 'pending_activation' else hash_password(password)}
+                ownership = {'_id': row['_id'], 'demo_tag': DEMO_TAG, 'seed_batch': data.batch}
+                commands.append(UpdateOne(ownership, {'$setOnInsert': document}, upsert=True))
+            inserted += db[collection].bulk_write(commands, ordered=True).upserted_count
+    return inserted
 
-    for note in notifications:
-        if not db.notifications.find_one({'title': note['title']}):
-            db.notifications.insert_one({**note, 'demo_tag': DEMO_TAG, 'created_at': now})
-            inserted_counts['notifications'] += 1
 
-    for th in demo_themes:
-        r_th = db.themes.update_one(
-            {'slug': th['slug']},
-            {'$setOnInsert': {**th, 'updated_by': 'demo_admin', 'demo_tag': DEMO_TAG, 'created_at': now, 'updated_at': now}},
-            upsert=True,
-        )
-        if r_th.upserted_id:
-            inserted_counts['themes'] += 1
+def verify_database(db, expected: Dataset) -> None:
+    actual = Dataset(expected.profile)
+    selector = {'demo_tag': DEMO_TAG, 'seed_batch': expected.batch}
+    for collection, planned in expected.rows.items():
+        projection = {'password': 0}
+        items = list(db[collection].find(selector, projection))
+        if {row['_id'] for row in items} != {row['_id'] for row in planned}:
+            raise ValueError(f'{collection}: demo records do not match the planned batch.')
+        actual.rows[collection] = items
+    validate_dataset(actual)
+    print('Database verification passed. Demo identity, counts and relationships match.')
 
-    # 11. Safe Local Media SVG Demo Assets inside PUBLIC_STORAGE_DIR + db.media
-    PUBLIC_STORAGE_DIR.mkdir(parents=True, exist_ok=True)
-    for m_idx in range(1, 7):
-        mid = f'tgpcetdemo0000{m_idx:02d}'
-        fname = f'{mid}.svg'
-        dest = PUBLIC_STORAGE_DIR / fname
-        svg_bytes = (
-            f'<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360" viewBox="0 0 640 360">'
-            f'<rect width="640" height="360" fill="#1e293b"/>'
-            f'<text x="320" y="185" fill="#f8fafc" font-size="22" text-anchor="middle" font-family="sans-serif">'
-            f'TGPCET CSE Demo Asset #{m_idx:02d}</text></svg>'
-        ).encode('utf-8')
-        if not dest.exists():
-            dest.write_bytes(svg_bytes)
-        r_m = db.media.update_one(
-            {'media_id': mid},
-            {
-                '$setOnInsert': {
-                    'media_id': mid,
-                    'original_name': f'tgpcet-demo-showcase-{m_idx:02d}.svg',
-                    'stored_name': fname,
-                    'title': f'TGPCET CSE Demo Showcase Visual #{m_idx:02d}',
-                    'kind': 'image',
-                    'size_bytes': len(svg_bytes),
-                    'mime': 'image/svg+xml',
-                    'url': f'/api/v1/media/file/{fname}',
-                    'uploaded_by': 'demo_admin',
-                    'demo_tag': DEMO_TAG,
-                    'created_at': now,
-                }
-            },
-            upsert=True,
-        )
-        if r_m.upserted_id:
-            inserted_counts['media'] += 1
 
-    # 12. Audit Log Entries (12 idempotent entries keyed on demo_audit_key)
-    for a_idx in range(1, 13):
-        akey = f'{DEMO_TAG}:audit:{a_idx:02d}'
-        if not db.audit_logs.find_one({'demo_audit_key': akey}):
-            db.audit_logs.insert_one({
-                'demo_audit_key': akey,
-                'actor': 'demo_admin' if a_idx % 2 == 0 else 'demo_hod',
-                'role': 'admin' if a_idx % 2 == 0 else 'hod',
-                'action': ['cms.create', 'attendance.mark', 'result.upsert', 'subject.create'][a_idx % 4],
-                'target': f'demo-target-{a_idx:02d}',
-                'details': f'{NOTICE_BANNER} Sample audit trail event #{a_idx:02d}',
-                'demo_tag': DEMO_TAG,
-                'created_at': now - timedelta(hours=a_idx),
-            })
-            inserted_counts['audit_logs'] += 1
-
-    print(f'Mode            : LIVE UPSERT COMPLETE (demo_tag={DEMO_TAG})')
-    print('Collection      | Inserted | Total in DB')
-    print('----------------+----------+------------')
-    for coll in planned_counts:
-        total = getattr(db, coll).count_documents({})
-        print(f'{coll:<15} | {inserted_counts[coll]:>8} | {total:>11}')
+def reset_database(db, data: Dataset) -> None:
+    if db.name != DEMO_DATABASE:
+        raise ValueError('Refusing to reset outside the dedicated demonstration database.')
+    selector = {'demo_tag': DEMO_TAG, 'seed_batch': data.batch}
+    for collection in reversed(data.rows):
+        removed = db[collection].delete_many(selector).deleted_count
+        print(f'{collection}: removed {removed} generated records')
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description='Seed TGPCET CSE demo data into MongoDB safely.')
-    parser.add_argument('--dry-run', action='store_true', help='Validate schemas, relationships & counts without DB writes.')
-    parser.add_argument('--confirm-atlas', action='store_true', help='Explicitly confirm writing demo data to a remote/Atlas MongoDB.')
+    parser = argparse.ArgumentParser(description='Generate a synthetic dataset for cse_portal_demo.')
+    operations = parser.add_mutually_exclusive_group()
+    operations.add_argument('--dry-run', action='store_true', help='Validate and count records without connecting to MongoDB (default).')
+    operations.add_argument('--apply', action='store_true', help='Apply idempotent inserts to the demo database.')
+    operations.add_argument('--verify', action='store_true', help='Check the demo database against the selected profile.')
+    operations.add_argument('--reset-demo', action='store_true', help='Delete only records tagged with the selected demo batch.')
+    parser.add_argument('--profile', default='full', choices=['small', 'full'])
+    parser.add_argument('--confirm', action='store_true', help='Confirm writing to the dedicated demo database.')
+    parser.add_argument('--confirm-atlas', action='store_true', help='Explicitly authorize access to a remote demo database.')
+    parser.add_argument('--publish-demo-content', action='store_true', help='Publish Demo-labelled content on first insert in the isolated database.')
+    parser.add_argument('--excel-dir', type=Path, help='Export standalone illustrative workbooks without writing MongoDB.')
     args = parser.parse_args()
-    seed_all(args)
+    if (args.apply or args.reset_demo) and not args.confirm:
+        parser.error('--apply and --reset-demo require explicit --confirm.')
+    data = build_dataset(args.profile, build_faculty_profiles(), publish=args.publish_demo_content)
+    try:
+        validate_dataset(data)
+        print(f'Profile: {data.profile} | Database: {DEMO_DATABASE} | Batch: {data.batch} | Snapshot: {AS_OF}')
+        for name, records in data.rows.items():
+            print(f'  {name:<24} {len(records):>6,}')
+        if args.excel_dir:
+            write_workbooks(data, args.excel_dir)
+            print('Exported six Excel files and verified spreadsheet round-trips.')
+        if not (args.apply or args.verify or args.reset_demo):
+            print('Dry-run passed. No MongoDB connection or writes.')
+            return
+        with demo_client(args) as client:
+            db = client[DEMO_DATABASE]
+            if args.reset_demo:
+                reset_database(db, data)
+            elif args.apply:
+                print(f'Inserted {apply_dataset(db, data):,} new demo records.')
+                verify_database(db, data)
+            else:
+                verify_database(db, data)
+    except ValueError as exc:
+        parser.exit(1, f'{exc}\n')
+    except Exception as exc:
+        parser.exit(1, f'Demo operation failed ({type(exc).__name__}). Review the selected profile, file paths and demo database settings.\n')
 
 
 if __name__ == '__main__':

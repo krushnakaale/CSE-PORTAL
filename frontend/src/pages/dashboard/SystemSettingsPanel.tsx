@@ -34,7 +34,6 @@ type RuntimeSettings = {
   password_recovery_enabled: boolean;
   session_ttl_hours: number;
   session_idle_minutes: number;
-  student_signup_enabled: boolean;
   require_student_approval: boolean;
   require_admin_hod_mfa_notice: boolean;
   allow_optional_user_mfa: boolean;
@@ -130,7 +129,6 @@ export function SystemSettingsPanel({
           password_recovery_enabled: form.password_recovery_enabled,
           session_ttl_hours: Number(form.session_ttl_hours),
           session_idle_minutes: Number(form.session_idle_minutes),
-          student_signup_enabled: form.student_signup_enabled,
           require_student_approval: form.require_student_approval,
           require_admin_hod_mfa_notice: form.require_admin_hod_mfa_notice,
           allow_optional_user_mfa: form.allow_optional_user_mfa,
@@ -421,7 +419,6 @@ export function SystemSettingsPanel({
 
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 text-xs">
             {[
-              ['student_signup_enabled', 'Allow Public Verified Student Signup'],
               ['require_student_approval', 'Require HOD / Admin Approval After Email Verification'],
               ['password_recovery_enabled', 'Enable Self-Service Forgot Password Flow'],
               ['allow_optional_user_mfa', 'Allow Optional TOTP MFA Enrollment for Students & Faculty'],

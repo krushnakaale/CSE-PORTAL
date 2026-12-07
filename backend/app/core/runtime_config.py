@@ -72,7 +72,6 @@ def default_runtime_settings() -> dict[str, Any]:
         'session_ttl_hours': SESSION_TTL_HOURS,
         'session_idle_minutes': SESSION_IDLE_MINUTES,
         # Registration & MFA policy
-        'student_signup_enabled': True,
         'require_student_approval': True,
         'require_admin_hod_mfa_notice': True,
         'allow_optional_user_mfa': True,

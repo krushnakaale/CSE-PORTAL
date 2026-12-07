@@ -2,6 +2,12 @@
 
 ## Deployment target
 
+The target architecture is Vercel → Render → MongoDB Atlas. The root and frontend Vercel configurations forward /api requests to Render and provide an SPA fallback. Select the configuration that matches the project's root directory. Confirm the configured Render URL before rollout. Configure the exact Vercel HTTPS origin in APP_ORIGIN and PUBLIC_PORTAL_URL on Render. COOKIE_SECURE must remain enabled. HTTPS enforces Admin/HOD MFA.
+
+For persistent filesystem-backed media, mount a paid Render disk and set PORTAL_STORAGE_DIR to its absolute mount path. Verify persistence after a restart in an isolated environment. Use isolated test credentials and a test recipient to verify transactional email delivery and MFA. Hosting connectivity, live mailbox delivery, production backup restoration and persistent storage remain production acceptance checks. [Vercel rewrite documentation](https://vercel.com/docs/routing/rewrites) · [Render disk documentation](https://render.com/docs/disks)
+
+For local mobile preview, use start-cse-portal.bat --lan followed by the Windows Private network adapter IPv4 address. Only the opted-in Vite listener binds to that address. FastAPI and MongoDB remain on localhost. Physical device and firewall verification is pending.
+
 The repo now supports a **single-origin demo deployment** using **Render (Docker) + MongoDB Atlas**. The Dockerfile builds the React / TypeScript / Tailwind CSS app, and FastAPI serves the generated `frontend/dist` files alongside `/api/v1/*`. This avoids cross-origin login-cookie problems and preserves React Router deep links such as `/projects/42`.
 
 **Important:** This is a public demo deployment plan, not approval to use real student/faculty information. The repository contains `backend/seed_sample_data.py` with illustrative faculty biographies, department facts and placement statistics. Do **not** run that seed script against a production database. Review and replace any pre-existing fictional public content before presenting the site as an official department website.
@@ -43,7 +49,7 @@ The setup script prompts for the roles' initial passwords; create only the accou
 
 Before inviting real users:
 - Move file uploads to durable object storage with signed/private access as appropriate, **or** use a suitable paid persistent volume and a documented backup process.
-- Validate upload formats and strengthen SVG sanitization or disallow SVG uploads from untrusted users.
+- Existing uploaded SVG media must be replaced with an approved raster format before it can be displayed.
 - Implement and test MongoDB backups and restore procedures.
 - Verify granular access control for student academic data and private documents.
 - Configure monitoring, alerting, rate-limiting for multiple instances, security headers, and HTTPS/domain policy.

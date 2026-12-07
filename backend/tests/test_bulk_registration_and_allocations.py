@@ -1,13 +1,9 @@
 import io
-import os
 import sys
 import zipfile
 from datetime import datetime, timezone
 from pathlib import Path
 
-os.environ['MONGODB_DATABASE'] = 'cse_portal_test'
-os.environ['APP_ORIGIN'] = 'http://127.0.0.1:5173'
-os.environ['API_KEYS_MASTER_KEY'] = 'unit-test-master-encryption-key-32bytes-minimum!!'
 
 BACKEND_ROOT = Path(__file__).resolve().parents[1]
 if str(BACKEND_ROOT) not in sys.path:
@@ -33,7 +29,7 @@ CHROME_HEADERS = {
 
 
 @pytest.fixture(autouse=True)
-def reset_bulk_test_db():
+def reset_bulk_test_db(isolated_database):
     ALLOWED_ORIGINS.add('http://127.0.0.1:5173')
     active_db = db.name
     client.drop_database(active_db)
@@ -505,15 +501,15 @@ def test_faculty_bulk_allocation_workload_and_strict_rbac(monkeypatch):
     # 3. Assign Timetable & Class/Batch Coordinator & verify real calculated Workload
     assert hod.post(
         '/api/v1/timetable',
-        json={'semester': 'Semester 3', 'day': 'Monday', 'start_time': '09:00', 'end_time': '11:00', 'subject_code': 'CS301', 'faculty_username': 'CSEF001', 'room': 'CR-301'},
+        json={'semester': 'Semester 3', 'day': 'Monday', 'start_time': '09:00', 'end_time': '11:00', 'subject_code': 'CS301', 'faculty_username': 'AT000001', 'room': 'CR-301'},
         headers=HEADERS,
     ).status_code == 200
     assert hod.post(
         '/api/v1/bulk/coordinators',
-        json={'faculty_username': 'CSEF001', 'academic_year': '2025-26', 'semester': 'Semester 3', 'division': 'A', 'coordinator_type': 'class'},
+        json={'faculty_username': 'AT000001', 'academic_year': '2025-26', 'semester': 'Semester 3', 'division': 'A', 'coordinator_type': 'class'},
         headers=HEADERS,
     ).status_code == 200
-    fdir = hod.get('/api/v1/bulk/faculty?q=CSEF001').json()
+    fdir = hod.get('/api/v1/bulk/faculty?q=AT000001').json()
     c1_row = fdir['items'][0]
     assert c1_row['workload']['weekly_hours'] == 2.0
     assert len(c1_row['coordinators']) == 1
@@ -527,15 +523,15 @@ def test_faculty_bulk_allocation_workload_and_strict_rbac(monkeypatch):
     assert exp_csv.status_code == 200 and 'CS301' in exp_csv.text
     assert adm.get('/api/v1/bulk/export/faculty?fmt=xlsx').status_code == 200
 
-    # 4. Activate CSEF002 & verify strict Allocation-Based RBAC + Revocation lockdown
+    # 4. Activate AT000002 & verify strict Allocation-Based RBAC + Revocation lockdown
     fac2 = TestClient(app)
-    assert fac2.post('/api/v1/auth/activate/send-otp', json={'identifier': 'CSEF002'}, headers=CHROME_HEADERS).status_code == 200
+    assert fac2.post('/api/v1/auth/activate/send-otp', json={'identifier': 'AT000002'}, headers=CHROME_HEADERS).status_code == 200
     otp2 = _extract_otp(sent[-1]['text'])
     assert (
         fac2.post(
             '/api/v1/auth/activate/complete',
             json={
-                'identifier': 'CSEF002',
+                'identifier': 'AT000002',
                 'otp': otp2,
                 'new_password': 'FacultyStrongPass#2026',
                 'confirm_password': 'FacultyStrongPass#2026',
@@ -546,7 +542,7 @@ def test_faculty_bulk_allocation_workload_and_strict_rbac(monkeypatch):
         == 200
     )
 
-    # CSEF002 can update optional research portfolio, cannot tamper institutional designation/employee_id
+    # AT000002 can update optional research portfolio, cannot tamper institutional designation/employee_id
     assert (
         fac2.put(
             '/api/v1/profile',
@@ -562,7 +558,7 @@ def test_faculty_bulk_allocation_workload_and_strict_rbac(monkeypatch):
     )
     assert fac2.put('/api/v1/profile', json={'full_name': 'Hack', 'designation': 'HOD'}, headers=CHROME_HEADERS).status_code == 422
 
-    # CSEF002 is only allocated CS401 (Sem 4), NOT CS301 or bulk_stu_existing (Sem 3 Div A)
+    # AT000002 is only allocated CS401 (Sem 4), NOT CS301 or bulk_stu_existing (Sem 3 Div A)
     assert fac2.get('/api/v1/users/students').json() == []
     assert [s['code'] for s in fac2.get('/api/v1/subjects').json()] == ['CS401']
     assert (
@@ -574,8 +570,8 @@ def test_faculty_bulk_allocation_workload_and_strict_rbac(monkeypatch):
         == 403
     )
 
-    # Revoke all allocations of CSEF002 -> full immediate lock down!
-    for al in hod.get('/api/v1/allocations?faculty_username=CSEF002').json():
+    # Revoke all allocations of AT000002 -> full immediate lock down!
+    for al in hod.get('/api/v1/allocations?faculty_username=AT000002').json():
         assert hod.delete(f'/api/v1/allocations/{al["_id"]}', headers=HEADERS).status_code == 200
     assert fac2.get('/api/v1/subjects').json() == []
     assert (

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
@@ -11,16 +11,14 @@ import {
   MailCheck,
   ShieldCheck,
   UserCheck,
-  UserPlus,
 } from 'lucide-react';
 import { api } from '../../services/api';
-import { SignupOptionsResponse, User } from '../../types';
+import { User } from '../../types';
 import { Badge, StatusAlert } from '../../components/ui/UiPrimitives';
 
 export type AuthMode =
   | 'login'
   | 'activate'
-  | 'signup'
   | 'forgot'
   | 'reset'
   | 'verify'
@@ -34,7 +32,6 @@ export type AuthMode =
 const VALID_MODES = new Set<AuthMode>([
   'login',
   'activate',
-  'signup',
   'forgot',
   'reset',
   'verify',
@@ -95,19 +92,6 @@ export function AuthWorkspace({
   const [deviceOtpMaskEmail, setDeviceOtpMaskEmail] = useState('');
   const [deviceOtpTrustDays, setDeviceOtpTrustDays] = useState(30);
 
-  // Signup state
-  const [sFullName, setSFullName] = useState('');
-  const [sEnroll, setSEnroll] = useState('');
-  const [sEmail, setSEmail] = useState('');
-  const [sAY, setSAY] = useState('');
-  const [sSemester, setSSemester] = useState('');
-  const [sDivision, setSDivision] = useState('');
-  const [sBatch, setSBatch] = useState('');
-  const [sUsername, setSUsername] = useState('');
-  const [sPassword, setSPassword] = useState('');
-  const [sConfirm, setSConfirm] = useState('');
-  const [showSignupPw, setShowSignupPw] = useState(false);
-
   // Verify / OTP state
   const [verifyEmail, setVerifyEmail] = useState('');
   const [maskedVerifyEmail, setMaskedVerifyEmail] = useState('');
@@ -139,11 +123,6 @@ export function AuthWorkspace({
   const [actOtpDispatched, setActOtpDispatched] = useState(false);
   const [actMaskEmail, setActMaskEmail] = useState('');
 
-  const { data: signupOpts } = useQuery<SignupOptionsResponse>({
-    queryKey: ['auth-signup-options'],
-    queryFn: () => api<SignupOptionsResponse>('auth/signup-options'),
-  });
-
   const { data: invitePreview, isError: inviteInvalid } = useQuery<{
     role: string;
     email: string;
@@ -172,24 +151,10 @@ export function AuthWorkspace({
     return () => window.clearInterval(t);
   }, [otpExpiresSec, resendCooldownSec]);
 
-  useEffect(() => {
-    if (signupOpts) {
-      if (!sAY && signupOpts.academic_years.length) setSAY(signupOpts.academic_years[0]);
-      if (!sSemester && signupOpts.semesters.length) setSSemester(signupOpts.semesters[0].name);
-      if (!sDivision && signupOpts.divisions.length) {
-        setSDivision(signupOpts.divisions[0].code);
-        if (!sBatch && signupOpts.divisions[0].batches.length) {
-          setSBatch(signupOpts.divisions[0].batches[0]);
-        }
-      }
-    }
-  }, [signupOpts]);
 
   const switchMode = (nextMode: AuthMode, keepAlerts = false) => {
     // Clear sensitive secret fields when navigating between states
     setLoginPassword('');
-    setSPassword('');
-    setSConfirm('');
     setResetNewPw('');
     setResetConfirmPw('');
     setInvitePw('');
@@ -226,17 +191,6 @@ export function AuthWorkspace({
     }
   }, [mode, queryToken]);
 
-  const derivedYearOfStudy = useMemo(() => {
-    const match = signupOpts?.semesters.find((s) => s.name === sSemester);
-    return match?.year_of_study || '';
-  }, [signupOpts, sSemester]);
-
-  const availableBatches = useMemo(() => {
-    const divObj = signupOpts?.divisions.find((d) => d.code === sDivision);
-    return divObj?.batches ?? [];
-  }, [signupOpts, sDivision]);
-
-  const signupStrength = evaluateStrength(sPassword);
   const resetStrength = evaluateStrength(resetNewPw);
 
   const handleLogin = async (e: React.FormEvent) => {
@@ -357,61 +311,6 @@ export function AuthWorkspace({
       setSuccess(res.message);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to resend device OTP');
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const handleSignup = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setError('');
-    setSuccess('');
-    if (sPassword.length < 12) {
-      setError('Password must contain at least 12 characters.');
-      return;
-    }
-    if (sPassword !== sConfirm) {
-      setError('Password and confirmation do not match.');
-      return;
-    }
-    setBusy(true);
-    try {
-      const res = await api<{
-        ok: boolean;
-        status: string;
-        masked_email?: string;
-        email_delivery_configured: boolean;
-        email_sent: boolean;
-        expires_in_seconds?: number;
-        resend_cooldown_seconds?: number;
-        message: string;
-      }>('auth/signup', 'POST', {
-        full_name: sFullName.trim(),
-        enrollment_number: sEnroll.trim(),
-        registered_email: sEmail.trim(),
-        academic_year: sAY,
-        semester: sSemester,
-        division: sDivision,
-        batch: sBatch,
-        username: sUsername.trim(),
-        password: sPassword,
-        confirm_password: sConfirm,
-      });
-      setVerifyEmail(sEmail.trim());
-      setMaskedVerifyEmail(res.masked_email || sEmail.trim());
-      setOtpEmailSent(res.email_sent);
-      setOtpExpiresSec(res.expires_in_seconds ?? (res.email_sent ? 600 : 0));
-      setResendCooldownSec(res.resend_cooldown_seconds ?? 0);
-      setSPassword('');
-      setSConfirm('');
-      if (res.email_sent) {
-        setSuccess(res.message);
-      } else {
-        setError(res.message);
-      }
-      switchMode('verify', true);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Registration failed');
     } finally {
       setBusy(false);
     }
@@ -622,7 +521,7 @@ export function AuthWorkspace({
           <ul className="space-y-1.5 text-xs text-muted">
             <li>• HttpOnly + SameSite=Strict MongoDB opaque sessions with idle timeout</li>
             <li>• Argon2id 12+ character passphrase enforcement</li>
-            <li>• Student self-signup verified against Student Master &amp; department approval</li>
+            <li>• Student and faculty registration is managed by the department</li>
             <li>• Privileged Admin &amp; HOD roles provisioned via single-use invitation only</li>
             <li>• TOTP Multi-Factor Authentication &amp; single-use recovery codes supported</li>
           </ul>
@@ -630,7 +529,7 @@ export function AuthWorkspace({
 
         <div className="grid grid-cols-2 gap-2.5 text-xs">
           {[
-            ['Student Signup', 'Verified institutional record & email required'],
+            ['Account activation', 'Use your department-issued ID and registered email'],
             ['Session Scope', 'Automatic year, semester & division filtering'],
           ].map(([t, d]) => (
             <div key={t} className="studio-card border border-line bg-surface p-3 shadow-xs">
@@ -645,20 +544,16 @@ export function AuthWorkspace({
       <div className="studio-card border border-line bg-surface p-5 shadow-lg sm:p-8">
         {/* Top State Switcher */}
         <div
-          className="mb-5 grid grid-cols-2 gap-1 rounded-xl border border-line bg-bg p-1 sm:grid-cols-4"
+          className="mb-5 grid grid-cols-2 gap-1 rounded-xl border border-line bg-bg p-1"
           role="tablist"
           aria-label="Authentication workflow"
         >
           {[
             { id: 'login' as AuthMode, label: 'Sign In' },
             { id: 'activate' as AuthMode, label: 'Activate ID' },
-            { id: 'signup' as AuthMode, label: 'Student Signup' },
-            { id: 'forgot' as AuthMode, label: 'Recovery' },
           ].map((tab) => {
             const active =
-              mode === tab.id ||
-              (tab.id === 'forgot' && (mode === 'reset' || mode === 'recovery')) ||
-              (tab.id === 'signup' && (mode === 'verify' || mode === 'otp' || mode === 'pending'));
+              mode === tab.id;
             return (
               <button
                 key={tab.id}
@@ -666,7 +561,7 @@ export function AuthWorkspace({
                 role="tab"
                 aria-selected={active}
                 onClick={() => switchMode(tab.id)}
-                className={`min-h-[40px] rounded-lg px-2 text-xs font-bold transition ${
+                className={`min-h-[44px] rounded-lg px-2 text-xs font-bold transition ${
                   active ? 'bg-surface text-accent-text shadow-xs' : 'text-muted hover:text-ink'
                 }`}
               >
@@ -899,166 +794,6 @@ export function AuthWorkspace({
         )}
 
         {/* 3. STUDENT-ONLY SEMESTER SIGNUP */}
-        {mode === 'signup' && (
-          <form onSubmit={handleSignup} className="flex flex-col gap-3" noValidate>
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="text-xl font-bold text-ink">Verified Student Signup</h2>
-              <Badge>STUDENT ONLY</Badge>
-            </div>
-            <p className="text-xs text-muted">
-              Details must match your departmental Student Master record. Privileged accounts
-              are invited directly by administrators.
-            </p>
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <label className="flex flex-col gap-1 text-xs font-semibold text-ink">
-                Full Name (as per record)
-                <input
-                  value={sFullName}
-                  onChange={(e) => setSFullName(e.target.value)}
-                  placeholder="Full legal name"
-                  className="min-h-[42px]"
-                  required
-                />
-              </label>
-              <label className="flex flex-col gap-1 text-xs font-semibold text-ink">
-                Enrollment Number
-                <input
-                  value={sEnroll}
-                  onChange={(e) => setSEnroll(e.target.value)}
-                  placeholder="e.g. TBCS25116"
-                  className="min-h-[42px]"
-                  required
-                />
-              </label>
-              <label className="flex flex-col gap-1 text-xs font-semibold text-ink sm:col-span-2">
-                Registered Email
-                <input
-                  type="email"
-                  value={sEmail}
-                  onChange={(e) => setSEmail(e.target.value)}
-                  placeholder="Registered institutional or personal email"
-                  className="min-h-[42px]"
-                  required
-                />
-              </label>
-              <label className="flex flex-col gap-1 text-xs font-semibold text-ink">
-                Academic Year
-                <select value={sAY} onChange={(e) => setSAY(e.target.value)} className="min-h-[42px]">
-                  {(signupOpts?.academic_years ?? []).map((ay) => (
-                    <option key={ay} value={ay}>{ay}</option>
-                  ))}
-                </select>
-              </label>
-              <label className="flex flex-col gap-1 text-xs font-semibold text-ink">
-                Semester {derivedYearOfStudy ? `(${derivedYearOfStudy})` : ''}
-                <select
-                  value={sSemester}
-                  onChange={(e) => setSSemester(e.target.value)}
-                  className="min-h-[42px]"
-                >
-                  {(signupOpts?.semesters ?? []).map((s) => (
-                    <option key={s.number} value={s.name}>
-                      {s.label} — {s.year_of_study}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="flex flex-col gap-1 text-xs font-semibold text-ink">
-                Division
-                <select
-                  value={sDivision}
-                  onChange={(e) => {
-                    const code = e.target.value;
-                    setSDivision(code);
-                    const divObj = signupOpts?.divisions.find((d) => d.code === code);
-                    setSBatch(divObj?.batches?.[0] || '');
-                  }}
-                  className="min-h-[42px]"
-                >
-                  {(signupOpts?.divisions ?? []).map((d) => (
-                    <option key={d.code} value={d.code}>Division {d.code}</option>
-                  ))}
-                </select>
-              </label>
-              <label className="flex flex-col gap-1 text-xs font-semibold text-ink">
-                Batch
-                {availableBatches.length ? (
-                  <select value={sBatch} onChange={(e) => setSBatch(e.target.value)} className="min-h-[42px]">
-                    {availableBatches.map((b) => (
-                      <option key={b} value={b}>{b}</option>
-                    ))}
-                  </select>
-                ) : (
-                  <input value={sBatch} onChange={(e) => setSBatch(e.target.value)} placeholder="Batch (optional)" className="min-h-[42px]" />
-                )}
-              </label>
-              <label className="flex flex-col gap-1 text-xs font-semibold text-ink sm:col-span-2">
-                Choose Username
-                <input
-                  value={sUsername}
-                  onChange={(e) => setSUsername(e.target.value)}
-                  placeholder="Letters, numbers, dot or underscore"
-                  autoComplete="username"
-                  className="min-h-[42px]"
-                  required
-                />
-              </label>
-              <label className="flex flex-col gap-1 text-xs font-semibold text-ink">
-                Password (12+ chars)
-                <div className="flex items-center gap-1.5">
-                  <input
-                    type={showSignupPw ? 'text' : 'password'}
-                    value={sPassword}
-                    onChange={(e) => setSPassword(e.target.value)}
-                    autoComplete="new-password"
-                    className="min-h-[42px] min-w-0 flex-1"
-                    required
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowSignupPw((p) => !p)}
-                    aria-label="Toggle password visibility"
-                    className="inline-flex min-h-[42px] items-center rounded-lg border border-line bg-bg px-2.5 text-ink"
-                  >
-                    {showSignupPw ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                  </button>
-                </div>
-              </label>
-              <label className="flex flex-col gap-1 text-xs font-semibold text-ink">
-                Confirm Password
-                <input
-                  type={showSignupPw ? 'text' : 'password'}
-                  value={sConfirm}
-                  onChange={(e) => setSConfirm(e.target.value)}
-                  autoComplete="new-password"
-                  className="min-h-[42px]"
-                  required
-                />
-              </label>
-            </div>
-
-            <div>
-              <div className="mb-1 h-1.5 w-full overflow-hidden rounded-full bg-bg">
-                <div
-                  className={`h-full transition-all ${signupStrength.color}`}
-                  style={{ width: `${signupStrength.score * 25}%` }}
-                />
-              </div>
-              <p className="text-[11px] text-muted">{signupStrength.label}</p>
-            </div>
-
-            <button
-              type="submit"
-              disabled={busy}
-              className="studio-btn mt-1 inline-flex min-h-[44px] w-full items-center justify-center gap-2 bg-accent px-4 py-2.5 text-sm font-bold text-white transition hover:brightness-90 disabled:opacity-60"
-            >
-              <UserPlus className="h-4 w-4" />
-              {busy ? 'Verifying Institutional Record...' : 'Register Verified Account'}
-            </button>
-          </form>
-        )}
-
-        {/* 4. EMAIL / OTP VERIFICATION */}
         {(mode === 'verify' || mode === 'otp') && (
           <form onSubmit={handleVerifyOtp} className="flex flex-col gap-4">
             <div className="flex items-center justify-between gap-2">

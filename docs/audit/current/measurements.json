@@ -1,0 +1,41 @@
+{
+  "mobile-home": {
+    "viewport": [
+      390,
+      844
+    ],
+    "pageHeight": 1190,
+    "footerHeight": 57,
+    "overflow": 0,
+    "lcp": {
+      "ms": 580,
+      "element": "H1"
+    }
+  },
+  "mobile-sign-in": {
+    "viewport": [
+      390,
+      844
+    ],
+    "pageHeight": 1332,
+    "footerHeight": 57,
+    "overflow": 0,
+    "lcp": {
+      "ms": 436,
+      "element": "P"
+    }
+  },
+  "desktop-home": {
+    "viewport": [
+      1440,
+      900
+    ],
+    "pageHeight": 1368,
+    "footerHeight": 377.1875,
+    "overflow": 0,
+    "lcp": {
+      "ms": 680,
+      "element": "P"
+    }
+  }
+}

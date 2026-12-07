@@ -2,12 +2,15 @@ import math
 import re
 import uuid
 from datetime import datetime, timezone
+from typing import Literal
 from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, Response, UploadFile
+from pymongo import ReturnDocument
 from app.core.config import PUBLIC_STORAGE_DIR
 from app.database.mongo import db
 from app.dependencies.auth import (
     get_current_user,
     require_admin,
+    require_admin_security_clearance,
     require_staff,
     serialize_user,
 )
@@ -445,15 +448,19 @@ def update_self_profile(data: UserSelfProfileUpdate, u=Depends(get_current_user)
 def submit_name_correction_request(data: NameCorrectionRequest, u=Depends(get_current_user)):
     if u['role'] not in ('student', 'faculty', 'hod'):
         raise HTTPException(status_code=403, detail='Only institutional members submit name correction requests.')
+    requested_name = data.requested_name.strip()
+    if len(requested_name) < 2 or requested_name == u.get('full_name', ''):
+        raise HTTPException(status_code=422, detail='Enter a different full name with at least two characters.')
     now = datetime.now(timezone.utc)
     req_id = f'NCR-{uuid.uuid4().hex[:8].upper()}'
     doc = {
         'request_id': req_id,
         'username': u['username'],
+        'user_id': u['_id'],
         'role': u['role'],
         'department': u.get('department', 'Computer Science & Engineering'),
         'current_name': u.get('full_name', ''),
-        'requested_name': data.requested_name.strip(),
+        'requested_name': requested_name,
         'reason': data.reason.strip(),
         'status': 'pending',
         'created_at': now,
@@ -465,13 +472,77 @@ def submit_name_correction_request(data: NameCorrectionRequest, u=Depends(get_cu
         u['role'],
         'profile.name_correction_request',
         u['username'],
-        f'{req_id}: {data.requested_name.strip()}',
+        req_id,
     )
     return {
         'ok': True,
         'request_id': req_id,
         'message': 'Official name correction request submitted to Department Administration.',
     }
+
+
+@router.get('/admin/users/{username}/name-corrections')
+def list_name_corrections(username: str, u=Depends(require_admin)):
+    target = db.users.find_one({'username': username}, {'_id': 1})
+    if not target:
+        raise HTTPException(status_code=404, detail='User not found.')
+    return list(db.name_correction_requests.find(
+        {'user_id': target['_id'], 'status': {'$in': ['pending', 'applying']}},
+        {'_id': 0, 'user_id': 0},
+    ).sort('created_at', -1).limit(30))
+
+
+@router.patch('/admin/users/{username}/name-corrections/{request_id}')
+def review_name_correction(
+    username: str,
+    request_id: str,
+    decision: Literal['approve', 'reject'],
+    u=Depends(require_admin_security_clearance),
+):
+    target = db.users.find_one({'username': username})
+    if not target:
+        raise HTTPException(status_code=404, detail='User not found.')
+    key = {'request_id': request_id, 'user_id': target['_id']}
+    now = datetime.now(timezone.utc)
+
+    if decision == 'approve':
+        request_doc = db.name_correction_requests.find_one_and_update(
+            {**key, 'status': 'pending'},
+            {'$set': {'status': 'applying', 'reviewed_by': u['username']}},
+            return_document=ReturnDocument.AFTER,
+        ) or db.name_correction_requests.find_one({**key, 'status': 'applying'})
+        if request_doc is None:
+            raise HTTPException(status_code=409, detail='This request is no longer pending.')
+        original_name = request_doc['current_name']
+        updated = db.users.update_one(
+            {
+                '_id': target['_id'],
+                'role': request_doc['role'],
+                '$or': [{'full_name': original_name}, *([{'full_name': {'$exists': False}}] if not original_name else [])],
+            },
+            {'$set': {
+                'full_name': request_doc['requested_name'],
+                'last_name_correction_id': request_id,
+                'updated_at': now,
+            }},
+        )
+        already_applied = updated.modified_count or db.users.find_one(
+            {'_id': target['_id'], 'last_name_correction_id': request_id}, {'_id': 1},
+        )
+        state = 'approved' if already_applied else 'conflict'
+        expected = 'applying'
+    else:
+        state = 'rejected'
+        expected = 'pending'
+
+    reviewed = db.name_correction_requests.update_one(
+        {**key, 'status': expected},
+        {'$set': {'status': state, 'reviewed_by': u['username'], 'reviewed_at': now}},
+    )
+    if not reviewed.modified_count:
+        raise HTTPException(status_code=409, detail='This request is no longer pending.')
+    record_audit_log(db, u['username'], u['role'], f'profile.name_correction_{state}', username, request_id)
+    return {'id': request_id, 'status': state}
 
 
 @router.post('/profile/photo')

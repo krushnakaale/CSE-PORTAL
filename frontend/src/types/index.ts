@@ -74,6 +74,7 @@ export type User = {
   mfa_enabled?: boolean;
   mfa_required?: boolean;
   mfa_setup_recommended?: boolean;
+  mfa_enrollment_required?: boolean;
   social_links?: SocialLinks;
   notification_prefs?: NotificationPreferences;
   active?: boolean;
@@ -493,18 +494,6 @@ export type NotificationItem = {
   read: boolean;
 };
 
-export type StudioTheme = {
-  slug: string;
-  name: string;
-  accent: string;
-  accent_dark?: string;
-  card_radius_px: number;
-  button_radius_px: number;
-  font_heading: 'Plus Jakarta Sans' | 'Inter' | 'System Sans';
-  published?: boolean;
-  updated_at?: string;
-};
-
 export type AnalyticsOverview = {
   counts: Record<string, number>;
   content_by_category: Array<{ category: string; total: number; published: number }>;
@@ -531,14 +520,5 @@ export type AuditLogItem = {
 export type AppearanceMode = 'light' | 'dark' | 'system';
 
 export type ApiFn = <T = any>(path: string, method?: string, data?: unknown) => Promise<T>;
-
-export const THEMES = [
-  'Academic Blue',
-  'Noir Minimal',
-  'Emerald Tech',
-  'Royal Indigo',
-  'Modern Slate',
-  'Academic Maroon',
-] as const;
 
 export const APPEARANCE_MODES: AppearanceMode[] = ['light', 'dark', 'system'];

@@ -2,16 +2,12 @@
 
 from __future__ import annotations
 
-import os
 import sys
 import threading
 import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-os.environ['MONGODB_DATABASE'] = 'cse_portal_auth_sec_test'
-os.environ['APP_ORIGIN'] = 'http://127.0.0.1:5173'
-os.environ['API_KEYS_MASTER_KEY'] = 'unit-test-master-encryption-key-32bytes-ok!'
 
 BACKEND_ROOT = Path(__file__).resolve().parents[1]
 REPO_ROOT = BACKEND_ROOT.parent
@@ -38,7 +34,7 @@ HEADERS = {'Origin': 'http://127.0.0.1:5173'}
 
 
 @pytest.fixture(scope='module', autouse=True)
-def clean_test_db():
+def clean_test_db(isolated_database):
     active_db = db.name
     client.drop_database(active_db)
     init_db()
@@ -196,7 +192,7 @@ def test_student_master_import_signup_otp_approval_and_login(monkeypatch):
         },
         headers=HEADERS,
     )
-    assert bad_reg.status_code == 400
+    assert bad_reg.status_code == 403
 
     # 3. Valid registration triggers OTP (not exposed in JSON response!)
     ok_reg = pub.post(
@@ -215,6 +211,17 @@ def test_student_master_import_signup_otp_approval_and_login(monkeypatch):
         },
         headers=HEADERS,
     )
+    assert ok_reg.status_code == 403
+    assert db.users.find_one({'username': 'maya_s4'}) is None
+    db.users.insert_one({
+        'username': 'maya_s4', 'role': 'student', 'status': 'pending_verification',
+        'email': 'maya.p@example.com', 'email_lower': 'maya.p@example.com',
+        'password': hash_password('StrongStudentPw123!'), 'active': False,
+        'enrollment_number': 'TGPCET-REG-01', 'semester': 'Semester IV',
+    })
+    with monkeypatch.context() as configured:
+        configured.setattr('app.api.v1.auth.get_email_provider_status', lambda: {'configured': True})
+        ok_reg = pub.post('/api/v1/auth/otp/resend', json={'email': 'maya.p@example.com', 'purpose': 'signup_verify'}, headers=HEADERS)
     assert ok_reg.status_code == 200
     otp_line = [ln for ln in captured_emails[-1]['text'].splitlines() if 'verification code is:' in ln][0]
     otp_val = otp_line.split(':')[-1].strip()
@@ -293,9 +300,14 @@ def test_tbcs_signup_retry_when_email_fails_and_admin_email_diagnostics(monkeypa
         },
         headers=HEADERS,
     )
-    assert first_try.status_code == 200
-    assert first_try.json()['email_sent'] is False
-    assert first_try.json()['resend_cooldown_seconds'] == 0
+    assert first_try.status_code == 403
+    assert db.users.find_one({'username': 'atharva116'}) is None
+    db.users.insert_one({
+        'username': 'atharva116', 'role': 'student', 'status': 'pending_verification',
+        'email': 'atharva25@example.com', 'email_lower': 'atharva25@example.com',
+        'password': hash_password('StrongPassword25116!'), 'active': False,
+        'enrollment_number': 'TBCS25116', 'semester': 'Semester IV',
+    })
 
     # Provider comes online -> student safely retries signup / resend OTP without hitting 409 or 60s block
     dispatched = []
@@ -484,10 +496,12 @@ def test_unified_auth_playwright_ui_and_responsive():
             page.goto('http://127.0.0.1:18005/login', wait_until='networkidle')
             assert '/auth' in page.url
 
-            # Switch modes inside single container (Signup & Forgot)
-            page.get_by_role('tab', name='Student Signup').click()
-            expect(page.get_by_role('heading', name='Verified Student Signup')).to_be_visible()
-            page.get_by_role('tab', name='Recovery').click()
+            assert page.get_by_role('tab', name='Student Signup').count() == 0
+            assert page.get_by_role('tab', name='Recovery').count() == 0
+            page.get_by_role('tab', name='Activate ID').click()
+            expect(page.get_by_role('heading', name='Activate Institutional ID')).to_be_visible()
+            page.get_by_role('tab', name='Sign In').click()
+            page.get_by_text('Forgot password?', exact=True).click()
             expect(page.get_by_role('heading', name='Password Recovery')).to_be_visible()
             page.get_by_role('tab', name='Sign In').click()
 
@@ -533,7 +547,6 @@ def test_centralized_system_settings_encryption_ssrf_rollback_and_mfa_gate():
         'password_recovery_enabled': True,
         'session_ttl_hours': 12,
         'session_idle_minutes': 45,
-        'student_signup_enabled': True,
         'require_student_approval': True,
         'require_admin_hod_mfa_notice': True,
         'allow_optional_user_mfa': True,

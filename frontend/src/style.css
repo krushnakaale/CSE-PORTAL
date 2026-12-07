@@ -10,11 +10,11 @@
   --color-line: var(--line);
   --color-muted: var(--muted);
   --font-sans: "Inter", system-ui, -apple-system, sans-serif;
-  --font-heading: var(--font-heading-override, "Plus Jakarta Sans"), system-ui, sans-serif;
+  --font-heading: "Plus Jakarta Sans", system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, monospace;
 }
 
-/* Theme 01 — Academic Blue */
+/* Light appearance */
 :root {
   --accent: #2563EB;
   --accent-text: #1D4ED8;
@@ -41,61 +41,6 @@
   color-scheme: light;
 }
 
-/* Theme 02 — Noir Minimal */
-:root[data-theme="1"] {
-  --accent: #52525B;
-  --accent-text: #3F3F46;
-  --secondary: #18181B;
-  --bg: #F4F4F5;
-  --ink: #18181B;
-  --line: #D4D4D8;
-  --muted: #52525B;
-}
-
-/* Theme 03 — Emerald Tech */
-:root[data-theme="2"] {
-  --accent: #047857;
-  --accent-text: #065F46;
-  --secondary: #064E3B;
-  --bg: #ECFDF5;
-  --ink: #064E3B;
-  --line: #A7F3D0;
-  --muted: #374151;
-}
-
-/* Theme 04 — Royal Indigo */
-:root[data-theme="3"] {
-  --accent: #4F46E5;
-  --accent-text: #4338CA;
-  --secondary: #312E81;
-  --bg: #EEF2FF;
-  --ink: #1E1B4B;
-  --line: #C7D2FE;
-  --muted: #475569;
-}
-
-/* Theme 05 — Modern Slate */
-:root[data-theme="4"] {
-  --accent: #475569;
-  --accent-text: #334155;
-  --secondary: #1E293B;
-  --bg: #F1F5F9;
-  --ink: #1E293B;
-  --line: #CBD5E1;
-  --muted: #475569;
-}
-
-/* Theme 06 — Academic Maroon */
-:root[data-theme="5"] {
-  --accent: #9F1239;
-  --accent-text: #881337;
-  --secondary: #4C0519;
-  --bg: #FFF1F2;
-  --ink: #4C0519;
-  --line: #FECDD3;
-  --muted: #64748B;
-}
-
 /* Dark Appearance Mode */
 :root[data-mode="dark"] {
   --bg: #0B1120;
@@ -107,11 +52,6 @@
   --shadow: 0 12px 36px rgba(0, 0, 0, 0.35);
   color-scheme: dark;
 }
-:root[data-theme="1"][data-mode="dark"] { --accent-text: #D4D4D8; }
-:root[data-theme="2"][data-mode="dark"] { --accent-text: #6EE7B7; }
-:root[data-theme="3"][data-mode="dark"] { --accent-text: #A5B4FC; }
-:root[data-theme="4"][data-mode="dark"] { --accent-text: #CBD5E1; }
-:root[data-theme="5"][data-mode="dark"] { --accent-text: #FDA4AF; }
 
 @media (prefers-color-scheme: dark) {
   :root[data-mode="system"] {
@@ -124,11 +64,6 @@
     --shadow: 0 12px 36px rgba(0, 0, 0, 0.35);
     color-scheme: dark;
   }
-  :root[data-theme="1"][data-mode="system"] { --accent-text: #D4D4D8; }
-  :root[data-theme="2"][data-mode="system"] { --accent-text: #6EE7B7; }
-  :root[data-theme="3"][data-mode="system"] { --accent-text: #A5B4FC; }
-  :root[data-theme="4"][data-mode="system"] { --accent-text: #CBD5E1; }
-  :root[data-theme="5"][data-mode="system"] { --accent-text: #FDA4AF; }
 }
 
 @layer base {

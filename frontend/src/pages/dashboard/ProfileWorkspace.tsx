@@ -21,7 +21,6 @@ import {
   FacultyAllocation,
   MfaStatusResponse,
   NotificationPreferences,
-  THEMES,
   TrustedDeviceItem,
   User,
 } from '../../types';
@@ -85,7 +84,9 @@ export function ProfileWorkspace({
   user: User;
   onUserUpdated: (updated: User) => void;
 }) {
-  const [subTab, setSubTab] = useState<'profile' | 'security' | 'preferences' | 'sessions'>('profile');
+  const [subTab, setSubTab] = useState<'profile' | 'security' | 'preferences' | 'sessions'>(
+    user.mfa_enrollment_required ? 'security' : 'profile'
+  );
   const [status, setStatus] = useState('');
   const [error, setError] = useState('');
   const [photoBusy, setPhotoBusy] = useState(false);
@@ -108,7 +109,7 @@ export function ProfileWorkspace({
   const [corrReason, setCorrReason] = useState('');
   const [corrBusy, setCorrBusy] = useState(false);
 
-  const { theme, mode, setTheme, setMode } = useTheme();
+  const { mode, setMode } = useTheme();
 
   const {
     data: profile,
@@ -408,7 +409,7 @@ export function ProfileWorkspace({
         {[
           { id: 'profile', label: 'Edit Profile', icon: UserIcon },
           { id: 'security', label: 'Password & Security', icon: KeyRound },
-          { id: 'preferences', label: 'Notifications & Theme', icon: Palette },
+          { id: 'preferences', label: 'Notifications & Appearance', icon: Palette },
           { id: 'sessions', label: 'Active Sessions & Activity', icon: Laptop },
         ].map((tab) => (
           <button
@@ -852,6 +853,7 @@ export function ProfileWorkspace({
                               setEnrollData(null);
                               setMfaConfirmCode('');
                               setStatus('Two-Factor Authentication enabled. Save your recovery codes below!');
+                              onUserUpdated({ ...user, mfa_enabled: true, mfa_enrollment_required: false });
                               await Promise.all([refetchMfa(), refetchProfile()]);
                             } catch (err) {
                               setError(err instanceof Error ? err.message : 'Invalid TOTP code');
@@ -1035,19 +1037,11 @@ export function ProfileWorkspace({
           <div className="studio-card flex flex-col gap-4 border border-line bg-surface p-6 shadow-xs">
             <div className="flex items-center gap-2">
               <Palette className="h-5 w-5 text-accent-text" />
-              <h3 className="text-lg font-bold text-ink">Persistent Theme Preferences</h3>
+              <h3 className="text-lg font-bold text-ink">Appearance</h3>
             </div>
             <p className="text-xs text-muted">
               Changes sync automatically to MongoDB and follow your account across browsers.
             </p>
-            <label className="flex flex-col gap-1 text-xs font-semibold text-ink">
-              Built-in Color Theme
-              <select value={theme} onChange={(e) => setTheme(e.target.value)}>
-                {THEMES.map((t) => (
-                  <option key={t} value={t}>{t}</option>
-                ))}
-              </select>
-            </label>
             <label className="flex flex-col gap-1 text-xs font-semibold text-ink">
               Appearance Mode
               <select value={mode} onChange={(e) => setMode(e.target.value as AppearanceMode)}>

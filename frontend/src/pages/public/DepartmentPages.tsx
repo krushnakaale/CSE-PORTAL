@@ -1029,7 +1029,7 @@ export function ContactPage({ entries }: { entries: Entry[] }) {
     <PublicSectionShell
       sectionName="Contact"
       title="Connect With CSE Department"
-      subtitle="Office directory, student support hours, frequently asked questions, and direct departmental enquiry submission."
+      subtitle="Department contact information and enquiries."
     >
       <div className="grid grid-cols-1 gap-10 lg:grid-cols-[1fr_1.1fr]">
         <div className="flex flex-col gap-6">
@@ -1041,18 +1041,21 @@ export function ContactPage({ entries }: { entries: Entry[] }) {
                   {records[0]?.title || 'CSE Department Office & Academic Desk'}
                 </h2>
                 <p className="mt-1 whitespace-pre-wrap text-sm leading-relaxed text-muted">
-                  {records[0]?.body || '3rd Floor, Academic Block B, Department of Computer Science & Engineering.'}
+                  {records[0]?.body || 'TGPCET, Mohagaon, Wardha Road, Nagpur 441108, Maharashtra.'}
                 </p>
               </div>
             </div>
             <div className="grid grid-cols-1 gap-3 pt-2 text-xs text-muted sm:grid-cols-2">
               <div className="flex items-center gap-2">
-                <Clock className="h-4 w-4 text-accent-text" />
-                <span>Mon–Fri · 9:30 AM – 5:00 PM</span>
+                <a className="min-h-[44px] content-center text-accent-text underline" href="https://tgpcet.edu.in/CSE-dept.php">
+                  Official department page
+                </a>
               </div>
               <div className="flex items-center gap-2">
                 <Mail className="h-4 w-4 text-accent-text" />
-                <span>cse.office@campus.edu</span>
+                <a className="min-h-[44px] content-center text-accent-text underline" href="mailto:hod.cse@tgpcet.com">
+                  hod.cse@tgpcet.com
+                </a>
               </div>
             </div>
           </div>
