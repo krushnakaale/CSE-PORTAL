@@ -82,7 +82,9 @@ export function PortalDashboard({
     return null;
   };
 
-  const [activeTab, setActiveTab] = useState<WorkspaceTab>(() => tabFromPath() ?? defaultTab);
+  const [selectedTab, setActiveTab] = useState<WorkspaceTab>(() => tabFromPath() ?? defaultTab);
+  const requiresMfaSetup = Boolean(user?.mfa_enrollment_required);
+  const activeTab = requiresMfaSetup ? 'profile' : selectedTab;
 
   useEffect(() => {
     const resolved = tabFromPath();
@@ -180,9 +182,10 @@ export function PortalDashboard({
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-          <button
+          {!requiresMfaSetup && <button
             type="button"
             onClick={() => switchTab(navItems.find((i) => i.id === 'events')!)}
+            aria-label="Open notifications"
             className="studio-btn inline-flex min-h-[44px] items-center gap-1.5 border border-line bg-surface px-3 py-1.5 text-xs font-semibold text-ink hover:border-accent-text sm:min-h-[38px]"
           >
             <Bell className="h-4 w-4 text-accent-text" />
@@ -192,15 +195,15 @@ export function PortalDashboard({
                 {unreadCount}
               </span>
             )}
-          </button>
-          <button
+          </button>}
+          {!requiresMfaSetup && <button
             type="button"
             onClick={() => switchTab(navItems.find((i) => i.id === 'profile')!)}
             className="studio-btn inline-flex min-h-[44px] items-center gap-1.5 border border-line bg-surface px-3 py-1.5 text-xs font-semibold text-ink hover:border-accent-text sm:min-h-[38px]"
           >
             <Settings className="h-4 w-4" />
             <span className="hidden sm:inline">Profile</span>
-          </button>
+          </button>}
           <button
             type="button"
             onClick={async () => {
@@ -222,23 +225,23 @@ export function PortalDashboard({
             <strong>{user.mfa_enrollment_required ? 'MFA required' : 'MFA recommended'}</strong>
             {' · '}Set up an authenticator app.
           </span>
-          <button
+          {!requiresMfaSetup && <button
             type="button"
             onClick={() => switchTab(navItems.find((i) => i.id === 'profile')!)}
             className="studio-btn min-h-[44px] sm:min-h-[36px] bg-accent px-3 py-1 font-bold text-white"
           >
             Enroll MFA Now
-          </button>
+          </button>}
         </div>
       )}
 
       {/* Desktop Sidebar + Lazy Workspace Content */}
       <div
         className={`grid grid-cols-1 gap-5 ${
-          sidebarOpen ? 'lg:grid-cols-[232px_minmax(0,1fr)]' : 'lg:grid-cols-[70px_minmax(0,1fr)]'
+          requiresMfaSetup ? '' : sidebarOpen ? 'lg:grid-cols-[232px_minmax(0,1fr)]' : 'lg:grid-cols-[70px_minmax(0,1fr)]'
         }`}
       >
-        <aside className="studio-card hidden self-start border border-line bg-surface p-2.5 shadow-xs lg:block">
+        {!requiresMfaSetup && <aside className="studio-card hidden self-start border border-line bg-surface p-2.5 shadow-xs lg:block">
           <div className="mb-2 flex items-center justify-between px-2">
             {sidebarOpen && (
               <span className="font-mono text-[10px] font-bold uppercase tracking-widest text-muted">
@@ -273,7 +276,7 @@ export function PortalDashboard({
               );
             })}
           </nav>
-        </aside>
+        </aside>}
 
         <div className="min-w-0">
           <Suspense fallback={<SkeletonGrid count={3} />}>
@@ -295,7 +298,10 @@ export function PortalDashboard({
               <StatusAlert kind="error" message="Forbidden: Administrator access required for API Key Integrations." />
             )}
             {activeTab === 'profile' && (
-              <ProfileWorkspace user={user} onUserUpdated={onUserUpdated} />
+              <ProfileWorkspace user={user} onUserUpdated={(updated) => {
+                setActiveTab('profile');
+                onUserUpdated(updated);
+              }} />
             )}
             {activeTab === 'academics' && <AcademicModule user={user} />}
             {activeTab === 'events' && <EventsAndCommsPanel user={user} entries={entries} />}
@@ -304,7 +310,7 @@ export function PortalDashboard({
       </div>
 
       {/* Mobile Dashboard Navigation Drawer */}
-      {moreDrawerOpen && (
+      {!requiresMfaSetup && moreDrawerOpen && (
         <div
           role="dialog"
           aria-modal="true"
@@ -346,7 +352,7 @@ export function PortalDashboard({
       )}
 
       {/* Mobile Dashboard Role-Aware Fixed Bottom Nav Bar (<= 5 destinations) */}
-      <nav
+      {!requiresMfaSetup && <nav
         aria-label="Dashboard mobile quick navigation"
         className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-surface/95 px-1.5 py-1 backdrop-blur-md shadow-lg lg:hidden"
       >
@@ -379,7 +385,7 @@ export function PortalDashboard({
             <span>More</span>
           </button>
         </div>
-      </nav>
+      </nav>}
     </div>
   );
 }

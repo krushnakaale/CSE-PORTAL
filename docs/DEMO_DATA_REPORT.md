@@ -36,6 +36,8 @@ Batch IDs are tgpcet-2026-27-v2-full and tgpcet-2026-27-v2-small. On first apply
 
 Full-profile usernames include demo_admin, demo_hod, faculty AT000001 through AT000018, and students TBCS26001 through TBCS26360. The first faculty account and the first student in each cohort are active examples. AT000018 is pending activation.
 
+New accounts use 6–8 digit passwords with at least four different digits. The portal rejects sequential samples. Passwords already set on an earlier demo batch still work.
+
 Reset one batch using the selected profile and --reset-demo --confirm. Cleanup matches both the demo-origin tag and batch ID in the dedicated database. User-created demo records stay outside the selector and can still reference removed seed records. Remote demo access requires --confirm-atlas and a URI for the same dedicated database.
 
 ## Excel fixtures

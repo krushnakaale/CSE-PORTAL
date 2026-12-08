@@ -29,7 +29,7 @@ class DeviceOtpVerifyRequest(BaseModel):
 
 class PasswordChangeRequest(BaseModel):
     current_password: str = Field(min_length=1, max_length=256)
-    new_password: str = Field(min_length=12, max_length=256)
+    new_password: str = Field(min_length=1, max_length=256)
     revoke_other_sessions: bool = True
 
 
@@ -93,7 +93,7 @@ class UserSelfProfileUpdate(BaseModel):
 class AdminUserCreate(BaseModel):
     username: str = Field(min_length=2, max_length=100)
     role: Literal['admin', 'hod', 'faculty', 'student']
-    password: str = Field(min_length=12, max_length=256)
+    password: str = Field(min_length=1, max_length=256)
     full_name: str = Field(default='', max_length=120)
     email: str = Field(default='', max_length=150)
     semester: str = Field(default='', max_length=40)
@@ -126,7 +126,7 @@ class AdminUserUpdate(BaseModel):
 
 
 class AdminPasswordReset(BaseModel):
-    password: str = Field(min_length=12, max_length=256)
+    password: str = Field(min_length=1, max_length=256)
 
 
 class UserStatusUpdate(BaseModel):
@@ -144,8 +144,8 @@ class StudentSignupRequest(BaseModel):
     division: str = Field(min_length=1, max_length=20)
     batch: str = Field(default='', max_length=20)
     username: str = Field(min_length=3, max_length=60, pattern=r'^[a-zA-Z0-9_.-]+$')
-    password: str = Field(min_length=12, max_length=256)
-    confirm_password: str = Field(min_length=12, max_length=256)
+    password: str = Field(min_length=1, max_length=256)
+    confirm_password: str = Field(min_length=1, max_length=256)
 
 
 class ForgotPasswordRequest(BaseModel):
@@ -154,8 +154,8 @@ class ForgotPasswordRequest(BaseModel):
 
 class ResetPasswordRequest(BaseModel):
     token: str = Field(min_length=16, max_length=256)
-    new_password: str = Field(min_length=12, max_length=256)
-    confirm_password: str = Field(min_length=12, max_length=256)
+    new_password: str = Field(min_length=1, max_length=256)
+    confirm_password: str = Field(min_length=1, max_length=256)
 
 
 class VerifyOtpOrTokenRequest(BaseModel):
@@ -193,8 +193,8 @@ class InviteAcceptRequest(BaseModel):
     token: str = Field(min_length=16, max_length=256)
     username: str = Field(min_length=3, max_length=60, pattern=r'^[a-zA-Z0-9_.-]+$')
     full_name: str = Field(default='', max_length=120)
-    password: str = Field(min_length=12, max_length=256)
-    confirm_password: str = Field(min_length=12, max_length=256)
+    password: str = Field(min_length=1, max_length=256)
+    confirm_password: str = Field(min_length=1, max_length=256)
 
 
 class EmailChangeInitiateRequest(BaseModel):
@@ -213,8 +213,8 @@ class AccountActivationOtpRequest(BaseModel):
 class AccountActivationCompleteRequest(BaseModel):
     identifier: str = Field(min_length=2, max_length=120)
     otp: str = Field(min_length=4, max_length=12)
-    new_password: str = Field(min_length=12, max_length=256)
-    confirm_password: str = Field(min_length=12, max_length=256)
+    new_password: str = Field(min_length=1, max_length=256)
+    confirm_password: str = Field(min_length=1, max_length=256)
     trust_device: bool = False
 
 

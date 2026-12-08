@@ -573,7 +573,7 @@ export function AcademicModule({ user }: { user: User }) {
               }}
               className="studio-card flex flex-col gap-3 border border-line bg-surface p-5 shadow-xs"
             >
-              <h3 className="text-base font-bold text-ink">Create assignment</h3>
+              <h3 className="text-center text-base font-bold text-ink">Create assignment</h3>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                 <input
                   required

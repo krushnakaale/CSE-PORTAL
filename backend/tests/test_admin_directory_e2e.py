@@ -105,8 +105,8 @@ def browser_instance():
 
 def _login_as_admin(page, url: str):
     page.goto(f'{url}/login', wait_until='networkidle')
-    page.get_by_placeholder('e.g. admin, hod, faculty, student').fill('admin_e2e')
-    page.get_by_placeholder('Enter your password').fill('AdminE2EPass1234!')
+    page.get_by_label('Username or Verified Email', exact=True).fill('admin_e2e')
+    page.locator('input[autocomplete=current-password]').fill('AdminE2EPass1234!')
     page.get_by_role('button', name='Sign in to Portal').click()
     page.wait_for_url('**/portal')
     page.get_by_role('button', name='Users & Roles').click()

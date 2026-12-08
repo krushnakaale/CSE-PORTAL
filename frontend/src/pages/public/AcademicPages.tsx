@@ -109,7 +109,20 @@ export function AcademicsPage({ entries }: { entries: Entry[] }) {
     >
       {activeTab === 'curriculum' && (
         <div className="flex flex-col gap-3.5">
-          <div className="no-scrollbar flex max-w-full flex-nowrap gap-1.5 overflow-x-auto pb-1 sm:flex-wrap" role="tablist" aria-label="Semester filter">
+          <label className="grid gap-1.5 text-xs font-semibold text-ink sm:hidden">
+            Semester
+            <select
+              className="min-h-[44px] w-full"
+              value={semesterFilter}
+              onChange={(event) => {
+                setSemesterFilter(event.target.value);
+                setPage(1);
+              }}
+            >
+              {semesters.map((sem) => <option key={sem} value={sem}>{sem === 'All' ? 'All semesters' : sem}</option>)}
+            </select>
+          </label>
+          <div className="hidden max-w-full flex-wrap gap-1.5 pb-1 sm:flex" role="tablist" aria-label="Semester filter">
             {semesters.map((sem) => (
               <button
                 key={sem}
@@ -510,7 +523,7 @@ export function ProjectsPage({ entries }: { entries: Entry[] }) {
         <PaginationBar page={safePage} totalItems={filtered.length} pageSize={pageSize} onPageChange={setPage} />
 
         {featured && (
-          <article className="grid grid-cols-1 overflow-hidden rounded-2xl border border-line bg-surface shadow-xs lg:grid-cols-[1fr_1.1fr]">
+          <article className="grid grid-cols-1 overflow-hidden border-b border-line pb-3 sm:rounded-xl sm:border sm:bg-surface sm:pb-0 lg:grid-cols-[1fr_1.1fr]">
             <div className="aspect-[16/9] w-full overflow-hidden border-b border-line lg:aspect-auto lg:border-r lg:border-b-0">
               <img
                 src={PROJECT_IMAGES[0]}
@@ -518,7 +531,7 @@ export function ProjectsPage({ entries }: { entries: Entry[] }) {
                 className="h-full w-full object-cover"
               />
             </div>
-            <div className="flex flex-col justify-between p-4 sm:p-5">
+            <div className="flex flex-col justify-between pt-3 sm:p-5">
               <div>
                 <Badge variant="solid">Featured Capstone</Badge>
                 <h2 className="mt-2 text-lg font-extrabold text-ink sm:text-xl">{featured.title}</h2>
@@ -540,23 +553,23 @@ export function ProjectsPage({ entries }: { entries: Entry[] }) {
         )}
 
         {pageItems.length > 0 && (
-          <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2 lg:grid-cols-3">
+          <div className="grid grid-cols-1 divide-y divide-line md:grid-cols-2 md:gap-3.5 md:divide-y-0 lg:grid-cols-3">
             {pageItems.map((p, idx) => {
               const img = PROJECT_IMAGES[(idx + 1) % PROJECT_IMAGES.length];
               return (
                 <article
                   key={p.id}
-                  className="flex flex-col overflow-hidden rounded-xl border border-line bg-surface shadow-xs transition hover:border-accent-text"
+                  className="flex min-w-0 items-start gap-3 py-3 md:flex-col md:gap-0 md:overflow-hidden md:rounded-xl md:border md:border-line md:bg-surface md:py-0"
                 >
-                  <img src={img} alt={p.title} className="aspect-[16/9] w-full border-b border-line object-cover" loading="lazy" />
-                  <div className="flex flex-1 flex-col p-3.5">
-                    <span className="font-mono text-[10px] font-bold text-accent-text">
+                  <img src={img} alt="" className="aspect-square w-16 shrink-0 rounded-lg object-cover md:aspect-[16/9] md:w-full md:rounded-none md:border-b md:border-line" loading="lazy" />
+                  <div className="flex min-w-0 flex-1 flex-col md:w-full md:p-3.5">
+                    <span className="hidden font-mono text-[10px] font-bold text-accent-text md:block">
                       PROJECT #{p.id}
                     </span>
-                    <h3 className="mt-0.5 line-clamp-1 text-base font-bold text-ink">{p.title}</h3>
+                    <h3 className="line-clamp-2 text-sm leading-snug font-bold text-ink md:mt-0.5 md:text-base">{p.title}</h3>
                     <p className="mt-1 line-clamp-2 flex-1 text-xs text-muted">{p.body}</p>
-                    <div className="mt-3 flex items-center justify-between border-t border-line pt-2.5">
-                      <div className="flex flex-wrap gap-1">
+                    <div className="flex items-center justify-end md:mt-3 md:justify-between md:border-t md:border-line md:pt-2.5">
+                      <div className="hidden flex-wrap gap-1 md:flex">
                         {extractTechTags(p.title + ' ' + p.body).slice(0, 3).map((t) => (
                           <span key={t} className="rounded bg-bg px-1.5 py-0.5 font-mono text-[10px] font-bold text-ink">
                             {t}

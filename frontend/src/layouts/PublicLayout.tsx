@@ -8,14 +8,17 @@ export function PublicLayout({
   user,
   entries,
   children,
+  formOnly = false,
 }: {
   user: User | null;
   entries: Entry[];
   children: React.ReactNode;
+  formOnly?: boolean;
 }) {
   const [searchOpen, setSearchOpen] = useState(false);
 
   useEffect(() => {
+    if (formOnly) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
@@ -24,7 +27,15 @@ export function PublicLayout({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, []);
+  }, [formOnly]);
+
+  if (formOnly) {
+    return (
+      <main id="main-content" className="grid min-h-dvh w-full grid-cols-[minmax(0,1fr)] items-center px-3 py-4 sm:px-6 sm:py-6">
+        {children}
+      </main>
+    );
+  }
 
   return (
     <div className="flex min-h-screen flex-col pb-[calc(58px+env(safe-area-inset-bottom))] lg:pb-0">

@@ -410,8 +410,8 @@ def test_student_bulk_registration_mixed_common_rolls_transfer_and_rollback(monk
         json={
             'identifier': 'tbcs25116',
             'otp': act_otp,
-            'new_password': 'StudentStrong#2026',
-            'confirm_password': 'StudentStrong#2026',
+            'new_password': '279463',
+            'confirm_password': '279463',
             'trust_device': True,
         },
         headers=CHROME_HEADERS,
@@ -533,8 +533,8 @@ def test_faculty_bulk_allocation_workload_and_strict_rbac(monkeypatch):
             json={
                 'identifier': 'AT000002',
                 'otp': otp2,
-                'new_password': 'FacultyStrongPass#2026',
-                'confirm_password': 'FacultyStrongPass#2026',
+                'new_password': '40719328',
+                'confirm_password': '40719328',
                 'trust_device': True,
             },
             headers=CHROME_HEADERS,

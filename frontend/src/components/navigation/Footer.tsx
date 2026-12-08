@@ -59,7 +59,7 @@ export function Footer({ user }: { user: User | null }) {
   }, [overflowOpen]);
 
   return (
-    <footer className="border-t border-line bg-surface">
+    <footer className="hidden border-t border-line bg-surface md:block">
       {/* =====================================================================
        * MOBILE-ONLY ULTRA-THIN OPTION C FOOTER (< 768px)
        * =================================================================== */}

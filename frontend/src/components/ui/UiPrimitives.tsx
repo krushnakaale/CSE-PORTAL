@@ -123,7 +123,7 @@ export function SearchFilterBar({
   label: string;
 }) {
   return (
-    <div className="flex items-center gap-2.5 rounded-xl border border-line bg-surface px-3.5 py-1.5 focus-within:border-accent">
+    <div className="flex min-w-0 items-center gap-2 border-b border-line px-1 focus-within:border-accent sm:gap-2.5 sm:rounded-xl sm:border sm:bg-surface sm:px-3.5 sm:py-1.5">
       <Search className="h-4 w-4 shrink-0 text-muted" aria-hidden="true" />
       <input
         type="search"
@@ -131,14 +131,14 @@ export function SearchFilterBar({
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
-        className="w-full border-0 bg-transparent p-1.5 text-sm outline-none"
+        className="min-h-[44px] min-w-0 w-full border-0 bg-transparent px-1 py-0 text-sm outline-none sm:min-h-0 sm:p-1.5"
       />
       {value && (
         <button
           type="button"
           onClick={() => onChange('')}
           aria-label="Clear search"
-          className="rounded-lg border border-line bg-bg px-2.5 py-1 text-xs font-semibold text-ink hover:border-accent-text"
+          className="min-h-[44px] shrink-0 px-2.5 text-xs font-semibold text-accent-text hover:underline sm:min-h-0 sm:rounded-lg sm:border sm:border-line sm:bg-bg sm:py-1"
         >
           Clear
         </button>
@@ -369,17 +369,21 @@ export function CompactTabs<T extends string>({
   active,
   onChange,
   ariaLabel,
+  underlined = false,
 }: {
   tabs: Array<{ id: T; label: string; badge?: string | number; icon?: React.ComponentType<{ className?: string }> }>;
   active: T;
   onChange: (id: T) => void;
   ariaLabel: string;
+  underlined?: boolean;
 }) {
   return (
     <div
       role="tablist"
       aria-label={ariaLabel}
-      className="no-scrollbar flex max-w-full flex-nowrap items-center gap-1.5 overflow-x-auto rounded-xl border border-line bg-surface p-1 sm:flex-wrap"
+      className={`no-scrollbar flex max-w-full flex-nowrap items-center gap-1.5 overflow-x-auto sm:flex-wrap ${
+        underlined ? 'max-sm:justify-between' : 'sm:rounded-xl sm:border sm:border-line sm:bg-surface sm:p-1'
+      }`}
     >
       {tabs.map((t) => {
         const isActive = active === t.id;
@@ -391,10 +395,10 @@ export function CompactTabs<T extends string>({
             role="tab"
             aria-selected={isActive}
             onClick={() => onChange(t.id)}
-            className={`inline-flex min-h-[44px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-2 text-xs font-bold transition sm:min-h-[36px] sm:py-1.5 ${
-              isActive
-                ? 'bg-accent text-white shadow-xs'
-                : 'text-muted hover:bg-bg hover:text-ink'
+            className={`inline-flex min-h-[44px] shrink-0 items-center gap-1.5 whitespace-nowrap px-2 py-1 text-xs font-bold transition sm:min-h-[36px] sm:px-3 sm:py-1.5 ${
+              underlined
+                ? `border-b-2 ${isActive ? 'border-accent-text text-accent-text' : 'border-transparent text-muted hover:text-ink'}`
+                : `rounded-lg ${isActive ? 'bg-accent text-white shadow-xs' : 'text-muted hover:bg-bg hover:text-ink'}`
             }`}
           >
             {Icon && <Icon className="h-3.5 w-3.5 shrink-0" />}
@@ -503,11 +507,11 @@ export function PaginationBar({
   const end = Math.min(totalItems, page * pageSize);
 
   return (
-    <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-surface px-3.5 py-2 text-xs">
+    <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 border-y border-line text-xs sm:rounded-xl sm:border sm:bg-surface sm:px-3.5 sm:py-2">
       <span className="font-mono text-muted">
         Showing <strong className="text-ink">{start}–{end}</strong> of <strong className="text-ink">{totalItems}</strong>
       </span>
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="ml-auto flex flex-wrap items-center gap-1 sm:gap-2">
         {onPageSizeChange && (
           <label className="inline-flex items-center gap-1.5 text-muted">
             <span>Rows</span>
@@ -518,7 +522,7 @@ export function PaginationBar({
                 onPageSizeChange(Number(e.target.value));
                 onPageChange(1);
               }}
-              className="min-h-[38px] px-2 py-1 text-xs"
+              className="compact-filter-select min-h-[38px] px-2 py-1 text-xs"
             >
               {[4, 6, 10, 12].map((n) => (
                 <option key={n} value={n}>{n}</option>
@@ -530,7 +534,7 @@ export function PaginationBar({
           type="button"
           disabled={page <= 1}
           onClick={() => onPageChange(Math.max(1, page - 1))}
-          className="inline-flex min-h-[44px] items-center gap-1 rounded-lg border border-line bg-bg px-3 font-semibold text-ink hover:border-accent-text disabled:opacity-40 sm:min-h-[36px]"
+          className="inline-flex min-h-[44px] items-center gap-1 px-2 font-semibold text-accent-text hover:underline disabled:opacity-40 sm:min-h-[36px] sm:rounded-lg sm:border sm:border-line sm:bg-bg sm:px-3"
         >
           <ChevronLeft className="h-3.5 w-3.5" /> Prev
         </button>
@@ -541,7 +545,7 @@ export function PaginationBar({
           type="button"
           disabled={page >= totalPages}
           onClick={() => onPageChange(Math.min(totalPages, page + 1))}
-          className="inline-flex min-h-[44px] items-center gap-1 rounded-lg border border-line bg-bg px-3 font-semibold text-ink hover:border-accent-text disabled:opacity-40 sm:min-h-[36px]"
+          className="inline-flex min-h-[44px] items-center gap-1 px-2 font-semibold text-accent-text hover:underline disabled:opacity-40 sm:min-h-[36px] sm:rounded-lg sm:border sm:border-line sm:bg-bg sm:px-3"
         >
           Next <ChevronRight className="h-3.5 w-3.5" />
         </button>

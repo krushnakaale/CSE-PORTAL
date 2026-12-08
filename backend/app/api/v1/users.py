@@ -192,6 +192,7 @@ def admin_user_activity(username: str, u=Depends(require_admin)):
 
 @router.post('/admin/users')
 def admin_create_user(data: AdminUserCreate, u=Depends(require_admin)):
+    validate_password_policy(data.password)
     uname = data.username.strip()
     if not uname:
         raise HTTPException(status_code=422, detail='Username cannot be blank')

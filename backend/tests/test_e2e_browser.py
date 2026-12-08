@@ -167,7 +167,7 @@ def test_capture_public_audit(browser_instance):
             'viewport': [width, height],
             **page.evaluate("""() => ({
                 pageHeight: document.documentElement.scrollHeight,
-                footerHeight: document.querySelector('footer')?.getBoundingClientRect().height,
+                footerHeight: document.querySelector('footer')?.getBoundingClientRect().height ?? 0,
                 overflow: document.documentElement.scrollWidth - innerWidth,
                 lcp: window.cseAuditLcp
             })"""),
@@ -191,10 +191,23 @@ def test_authenticated_workspace_on_mobile(browser_instance, role):
     try:
         page = context.new_page()
         page.goto(f'{BASE_URL}/login', wait_until='networkidle')
-        page.get_by_placeholder('e.g. admin, hod, faculty, student').fill(username)
-        page.get_by_placeholder('Enter your password').fill(password)
+        page.get_by_label('Username or Verified Email', exact=True).fill(username)
+        page.locator('input[autocomplete=current-password]').fill(password)
         page.get_by_role('button', name='Sign in to Portal').click()
         page.get_by_role('heading', name=f'{role} dashboard', exact=True).wait_for()
+        assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth + 1')
+        page.set_viewport_size({'width': 320, 'height': 700})
+        page.get_by_role('button', name='Open notifications', exact=True).click()
+        page.get_by_role('heading', name='Notifications & Circulars').wait_for()
+        if role in ('admin', 'hod'):
+            audience = page.get_by_label('Notification audience', exact=True)
+            priority = page.get_by_label('Notification priority', exact=True)
+            audience.select_option('student')
+            priority.select_option('urgent')
+            left, right = audience.bounding_box(), priority.bounding_box()
+            assert abs(left['y'] - right['y']) < 1
+            assert left['x'] + left['width'] < right['x']
+            assert 44 <= left['height'] <= 48 and 44 <= right['height'] <= 48
         assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth + 1')
     finally:
         context.close()
@@ -289,9 +302,9 @@ def test_homepage_compact_hologram_stats_and_motion(browser_instance):
     page.wait_for_url(f'{BASE_URL}/')
     assert 'Computer Science' in page.locator('h1').first.inner_text()
 
-    # 4. Mobile Option C footer compact strip preserved & desktop footer unchanged >= 768px
-    mob_h = page.locator('footer').bounding_box()['height']
-    assert 44 <= mob_h <= 70, f'Unexpected mobile footer height: {mob_h}'
+    # 4. Footer hidden on phones and visible at tablet and desktop widths
+    assert not page.locator('footer').is_visible()
+    assert page.get_by_role('navigation', name='Mobile quick navigation').is_visible()
     page.set_viewport_size({'width': 1280, 'height': 800})
     page.wait_for_timeout(120)
     desk_h = page.locator('footer').bounding_box()['height']
@@ -332,7 +345,7 @@ def test_about_investigation_workspace_responsive_and_accessible(browser_instanc
     desk_footer_h = page.locator('footer').bounding_box()['height']
     assert desk_footer_h >= 250
 
-    # Mobile (< 768px): compact selector replaces desktop index, ultra-thin footer preserved
+    # Mobile (< 768px): compact selector replaces desktop index and footer is hidden
     page.set_viewport_size({'width': 375, 'height': 800})
     page.wait_for_timeout(160)
     assert not page.locator('[data-about-index]').is_visible()
@@ -343,7 +356,8 @@ def test_about_investigation_workspace_responsive_and_accessible(browser_instanc
     assert 'Department Identity' in page.locator('[data-about-window-title]').inner_text()
     assert page.locator('[data-about-investigation] [data-cse-hologram]').first.is_visible()
     assert page.evaluate('document.documentElement.scrollWidth - window.innerWidth') <= 1
-    mob_footer_h = page.locator('footer').bounding_box()['height']
-    assert 44 <= mob_footer_h <= 70
+    assert not page.locator('footer').is_visible()
+    page.set_viewport_size({'width': 768, 'height': 1024})
+    assert page.locator('footer').is_visible()
 
     ctx.close()

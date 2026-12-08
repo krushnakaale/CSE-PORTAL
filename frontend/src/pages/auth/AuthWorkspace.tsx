@@ -1,17 +1,13 @@
 import React, { useEffect, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
   ArrowLeft,
   Clock,
   Eye,
   EyeOff,
-  KeyRound,
-  Lock,
-  MailCheck,
-  ShieldCheck,
-  UserCheck,
 } from 'lucide-react';
+import { newPasswordInput } from '../../utils/passwordPolicy';
 import { api } from '../../services/api';
 import { User } from '../../types';
 import { Badge, StatusAlert } from '../../components/ui/UiPrimitives';
@@ -42,20 +38,6 @@ const VALID_MODES = new Set<AuthMode>([
   'pending',
   'recovery',
 ]);
-
-function evaluateStrength(pw: string): { score: number; label: string; color: string } {
-  if (!pw) return { score: 0, label: 'Enter a 12+ character password', color: 'bg-line' };
-  let s = 0;
-  if (pw.length >= 12) s++;
-  if (pw.length >= 16) s++;
-  if (/[a-z]/.test(pw) && /[A-Z]/.test(pw)) s++;
-  if (/\d/.test(pw)) s++;
-  if (/[^a-zA-Z0-9]/.test(pw)) s++;
-  if (pw.length < 12) return { score: 1, label: 'Too short (minimum 12 characters)', color: 'bg-red-500' };
-  if (s <= 2) return { score: 2, label: 'Fair — add numbers or symbols', color: 'bg-amber-500' };
-  if (s <= 4) return { score: 3, label: 'Strong academic passphrase', color: 'bg-emerald-500' };
-  return { score: 4, label: 'Very strong passphrase', color: 'bg-emerald-600' };
-}
 
 export function AuthWorkspace({
   onLogin,
@@ -152,7 +134,7 @@ export function AuthWorkspace({
   }, [otpExpiresSec, resendCooldownSec]);
 
 
-  const switchMode = (nextMode: AuthMode, keepAlerts = false) => {
+  const clearModeFields = (keepAlerts = false) => {
     // Clear sensitive secret fields when navigating between states
     setLoginPassword('');
     setResetNewPw('');
@@ -168,6 +150,10 @@ export function AuthWorkspace({
       setError('');
       setSuccess('');
     }
+  };
+
+  const switchMode = (nextMode: AuthMode, keepAlerts = false) => {
+    clearModeFields(keepAlerts);
     const next = new URLSearchParams();
     next.set('mode', nextMode);
     setSearchParams(next);
@@ -191,7 +177,6 @@ export function AuthWorkspace({
     }
   }, [mode, queryToken]);
 
-  const resetStrength = evaluateStrength(resetNewPw);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -475,10 +460,6 @@ export function AuthWorkspace({
       setError('Password and confirmation do not match.');
       return;
     }
-    if (actNewPw.length < 12) {
-      setError('Password must be at least 12 characters with mixed case, digits, and symbol.');
-      return;
-    }
     setBusy(true);
     try {
       const user = await api<User>('auth/activate/complete', 'POST', {
@@ -498,98 +479,31 @@ export function AuthWorkspace({
   };
 
   return (
-    <section className="mx-auto my-6 grid max-w-5xl grid-cols-1 items-start gap-8 lg:my-10 lg:grid-cols-[0.95fr_1.05fr] lg:gap-12">
-      {/* Left Institutional Branding Panel (Preserved Across All States) */}
-      <div className="flex flex-col gap-5">
-        <span className="inline-flex items-center gap-1.5 font-mono text-[11px] font-bold uppercase tracking-widest text-accent-text">
-          <ShieldCheck className="h-4 w-4" /> TGPCET // CSE UNIFIED AUTHENTICATION
-        </span>
-        <div>
-          <h1 className="text-3xl font-extrabold tracking-tight text-ink sm:text-4xl">
-            CSE Department Portal
-          </h1>
-          <p className="mt-2.5 max-w-md text-sm leading-relaxed text-muted">
-            Single unified access gateway for Administrators, HOD, Faculty, and Verified
-            Students. Role access and semester scope are determined strictly on the server.
-          </p>
-        </div>
-
-        <div className="studio-card border border-line bg-surface p-4 shadow-xs">
-          <div className="mb-2 flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-accent-text">
-            <Lock className="h-3.5 w-3.5" /> Security &amp; Access Policy
+    <section className="mx-auto w-full max-w-[28rem]">
+      <div className="rounded-xl border border-line bg-surface p-4 shadow-sm sm:p-7">
+        {(error || success) && (
+          <div className="mb-4 space-y-2">
+            <StatusAlert kind="error" message={error} onClose={() => setError('')} />
+            <StatusAlert kind="success" message={success} onClose={() => setSuccess('')} />
           </div>
-          <ul className="space-y-1.5 text-xs text-muted">
-            <li>• HttpOnly + SameSite=Strict MongoDB opaque sessions with idle timeout</li>
-            <li>• Argon2id 12+ character passphrase enforcement</li>
-            <li>• Student and faculty registration is managed by the department</li>
-            <li>• Privileged Admin &amp; HOD roles provisioned via single-use invitation only</li>
-            <li>• TOTP Multi-Factor Authentication &amp; single-use recovery codes supported</li>
-          </ul>
-        </div>
-
-        <div className="grid grid-cols-2 gap-2.5 text-xs">
-          {[
-            ['Account activation', 'Use your department-issued ID and registered email'],
-            ['Session Scope', 'Automatic year, semester & division filtering'],
-          ].map(([t, d]) => (
-            <div key={t} className="studio-card border border-line bg-surface p-3 shadow-xs">
-              <strong className="block font-bold text-ink">{t}</strong>
-              <span className="text-muted">{d}</span>
-            </div>
-          ))}
-        </div>
-      </div>
-
-      {/* Right Single Unified Authentication Container */}
-      <div className="studio-card border border-line bg-surface p-5 shadow-lg sm:p-8">
-        {/* Top State Switcher */}
-        <div
-          className="mb-5 grid grid-cols-2 gap-1 rounded-xl border border-line bg-bg p-1"
-          role="tablist"
-          aria-label="Authentication workflow"
-        >
-          {[
-            { id: 'login' as AuthMode, label: 'Sign In' },
-            { id: 'activate' as AuthMode, label: 'Activate ID' },
-          ].map((tab) => {
-            const active =
-              mode === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                onClick={() => switchMode(tab.id)}
-                className={`min-h-[44px] rounded-lg px-2 text-xs font-bold transition ${
-                  active ? 'bg-surface text-accent-text shadow-xs' : 'text-muted hover:text-ink'
-                }`}
-              >
-                {tab.label}
-              </button>
-            );
-          })}
-        </div>
-
-        <div className="mb-4 space-y-2">
-          <StatusAlert kind="error" message={error} onClose={() => setError('')} />
-          <StatusAlert kind="success" message={success} onClose={() => setSuccess('')} />
-        </div>
+        )}
 
         {/* 1. LOGIN */}
         {mode === 'login' && (
           <form onSubmit={handleLogin} className="flex flex-col gap-4" noValidate>
-            <div>
-              <h2 className="text-xl font-bold text-ink">Sign in to Portal</h2>
-              <p className="text-xs text-muted">
-                All four roles sign in here. Enter username or verified email.
-              </p>
+            <div className="flex flex-col">
+              <Link to="/" className="inline-flex min-h-[44px] items-center gap-1 self-start text-xs font-semibold text-accent-text hover:underline">
+                <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" /> Back to Home
+              </Link>
+              <h1 className="border-b border-accent/20 pb-2 text-center text-xl leading-tight font-extrabold text-accent-text">
+                Sign in to Portal
+              </h1>
             </div>
             <label className="flex flex-col gap-1.5 text-sm font-semibold text-ink">
               Username or Verified Email
               <input
                 autoComplete="username"
-                placeholder="e.g. admin, hod, faculty, student"
+                placeholder="Username or email"
                 value={loginIdent}
                 onChange={(e) => setLoginIdent(e.target.value)}
                 className="min-h-[44px] w-full"
@@ -602,7 +516,7 @@ export function AuthWorkspace({
                 <input
                   type={showLoginPw ? 'text' : 'password'}
                   autoComplete="current-password"
-                  placeholder="Enter your password"
+                  placeholder="Enter password"
                   value={loginPassword}
                   onChange={(e) => setLoginPassword(e.target.value)}
                   className="min-h-[44px] min-w-0 flex-1"
@@ -619,18 +533,15 @@ export function AuthWorkspace({
                 </button>
               </div>
             </label>
-            <label className="flex items-start gap-2.5 rounded-xl border border-line bg-bg px-3.5 py-2.5 text-xs text-ink">
+            <label className="flex min-h-[44px] items-center gap-2 text-xs text-ink">
               <input
                 type="checkbox"
                 checked={trustDevice}
                 onChange={(e) => setTrustDevice(e.target.checked)}
-                className="mt-0.5 shrink-0"
+                className="shrink-0"
               />
               <span>
-                <strong className="font-semibold">Trust this device</strong>
-                <span className="mt-0.5 block text-[11px] text-muted">
-                  Remember this verified browser (15 days for Admin/HOD, 30 days for Faculty/Student). Never select on shared computers.
-                </span>
+                Trust this device <span className="text-muted">on a personal device only</span>
               </span>
             </label>
             <button
@@ -640,21 +551,16 @@ export function AuthWorkspace({
             >
               {busy ? 'Authenticating...' : 'Sign in to Portal'}
             </button>
-            <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs">
-              <button
-                type="button"
-                onClick={() => switchMode('forgot')}
-                className="font-semibold text-accent-text hover:underline"
-              >
+            <div className="flex flex-wrap items-center justify-between gap-x-3 text-xs">
+              <Link to="?mode=forgot" onClick={() => clearModeFields()} className="inline-flex min-h-[44px] items-center font-semibold text-accent-text hover:underline">
                 Forgot password?
-              </button>
-              <button
-                type="button"
-                onClick={() => switchMode('verify')}
-                className="font-semibold text-muted hover:text-ink hover:underline"
-              >
+              </Link>
+              <Link to="?mode=activate" onClick={() => clearModeFields()} className="inline-flex min-h-[44px] items-center font-semibold text-accent-text hover:underline">
+                Activate ID
+              </Link>
+              <Link to="?mode=verify" onClick={() => clearModeFields()} className="inline-flex min-h-[44px] items-center font-semibold text-muted hover:text-ink hover:underline">
                 Verify email OTP
-              </button>
+              </Link>
             </div>
           </form>
         )}
@@ -662,20 +568,14 @@ export function AuthWorkspace({
         {/* 2. MFA CHALLENGE */}
         {mode === 'mfa' && (
           <form onSubmit={handleMfaVerify} className="flex flex-col gap-4">
-            <div className="flex items-center gap-2 text-accent-text">
-              <KeyRound className="h-5 w-5" />
-              <h2 className="text-xl font-bold text-ink">Two-Factor Verification</h2>
-            </div>
-            <p className="text-xs text-muted">
-              Verify <strong>{mfaHintUser || 'your account'}</strong> using a 6-digit
-              authenticator TOTP code or a single-use recovery code.
-            </p>
+            <h1 className="border-b border-accent/20 pb-2 text-center text-xl leading-tight font-extrabold text-accent-text">Two-Factor Verification</h1>
+            {mfaHintUser && <p className="text-xs text-muted">{mfaHintUser}</p>}
             <label className="flex flex-col gap-1.5 text-sm font-semibold text-ink">
               Authenticator or Recovery Code
               <input
                 autoFocus
                 autoComplete="one-time-code"
-                placeholder="123456 or ABCD-EFGH"
+                placeholder="Authenticator or recovery code"
                 value={mfaCode}
                 onChange={(e) => setMfaCode(e.target.value)}
                 className="min-h-[44px] w-full font-mono tracking-wider"
@@ -712,19 +612,9 @@ export function AuthWorkspace({
         {/* 2B. UNRECOGNIZED DEVICE EMAIL OTP CHALLENGE */}
         {mode === 'device_otp' && (
           <form onSubmit={handleDeviceOtpVerify} className="flex flex-col gap-4">
-            <div className="flex items-center gap-2 text-accent-text">
-              <MailCheck className="h-5 w-5" />
-              <h2 className="text-xl font-bold text-ink">Verify Unrecognized Device</h2>
-            </div>
+            <h1 className="border-b border-accent/20 pb-2 text-center text-xl leading-tight font-extrabold text-accent-text">Verify Unrecognized Device</h1>
             <p className="text-xs text-muted">
-              A 6-digit security verification code was dispatched for{' '}
-              <strong>{deviceOtpUser || 'your account'}</strong>
-              {deviceOtpMaskEmail ? (
-                <>
-                  {' '}to <strong>{deviceOtpMaskEmail}</strong>
-                </>
-              ) : null}
-              .
+              Code sent to <strong>{deviceOtpMaskEmail || deviceOtpUser || 'your registered email'}.</strong>
             </p>
             <div className="rounded-xl border border-line bg-bg px-3.5 py-2.5 text-xs">
               <span className="inline-flex items-center gap-1 font-semibold text-ink">
@@ -742,6 +632,7 @@ export function AuthWorkspace({
                 autoComplete="one-time-code"
                 maxLength={6}
                 pattern="\d{6}"
+                placeholder="6-digit code"
                 value={deviceOtpCode}
                 onChange={(e) => setDeviceOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
                 onPaste={(e) => {
@@ -751,7 +642,6 @@ export function AuthWorkspace({
                     setDeviceOtpCode(pasted);
                   }
                 }}
-                placeholder="6-digit OTP"
                 className="min-h-[44px] text-center font-mono text-base font-bold tracking-[0.4em]"
                 required
               />
@@ -796,32 +686,25 @@ export function AuthWorkspace({
         {/* 3. STUDENT-ONLY SEMESTER SIGNUP */}
         {(mode === 'verify' || mode === 'otp') && (
           <form onSubmit={handleVerifyOtp} className="flex flex-col gap-4">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2 text-accent-text">
-                <MailCheck className="h-5 w-5" />
-                <h2 className="text-xl font-bold text-ink">Verify Institutional Email</h2>
-              </div>
+            <div className="flex flex-col gap-2">
+              <h1 className="border-b border-accent/20 pb-2 text-center text-xl leading-tight font-extrabold text-accent-text">Verify Institutional Email</h1>
               {otpExpiresSec > 0 && (
-                <Badge>
+                <Badge className="self-center">
                   Expires {String(Math.floor(otpExpiresSec / 60)).padStart(2, '0')}:
                   {String(otpExpiresSec % 60).padStart(2, '0')}
                 </Badge>
               )}
             </div>
-            <p className="text-xs text-muted">
-              {maskedVerifyEmail ? (
-                <>
-                  Verification target: <strong className="text-ink">{maskedVerifyEmail}</strong>.{' '}
-                </>
-              ) : null}
-              {otpEmailSent
-                ? 'Enter or paste the 6-digit single-use verification code dispatched by the server.'
-                : 'Email delivery could not be completed yet. Once configured by an administrator, click Resend Code safely without restarting registration.'}
-            </p>
+            {(!otpEmailSent || maskedVerifyEmail) && (
+              <p className="text-xs text-muted">
+                {otpEmailSent ? `Code sent to ${maskedVerifyEmail}.` : 'Email delivery failed. Use Resend Code to try again.'}
+              </p>
+            )}
             <label className="flex flex-col gap-1.5 text-xs font-semibold text-ink">
               Registered Email
               <input
                 type="email"
+                placeholder="name@example.com"
                 value={verifyEmail}
                 onChange={(e) => setVerifyEmail(e.target.value)}
                 className="min-h-[44px]"
@@ -835,6 +718,7 @@ export function AuthWorkspace({
                 autoComplete="one-time-code"
                 maxLength={6}
                 pattern="\d{6}"
+                placeholder="6-digit code"
                 value={verifyOtp}
                 onChange={(e) => setVerifyOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
                 onPaste={(e) => {
@@ -844,7 +728,6 @@ export function AuthWorkspace({
                     setVerifyOtp(pasted);
                   }
                 }}
-                placeholder="6-digit numeric OTP"
                 className="min-h-[44px] text-center font-mono text-base font-bold tracking-[0.4em]"
                 required
               />
@@ -879,20 +762,14 @@ export function AuthWorkspace({
         {/* 5. FORGOT PASSWORD & PRIVILEGED RECOVERY INFO */}
         {(mode === 'forgot' || mode === 'recovery') && (
           <div className="flex flex-col gap-4">
-            <div>
-              <h2 className="text-xl font-bold text-ink">Password Recovery</h2>
-              <p className="text-xs text-muted">
-                Enter your username or verified email. Single-use reset links expire in 15 minutes
-                and automatically sign out active sessions.
-              </p>
-            </div>
+            <h1 className="border-b border-accent/20 pb-2 text-center text-xl leading-tight font-extrabold text-accent-text">Password Recovery</h1>
             <form onSubmit={handleForgot} className="flex flex-col gap-3">
               <label className="flex flex-col gap-1.5 text-xs font-semibold text-ink">
                 Username or Verified Email
                 <input
+                  placeholder="Username or email"
                   value={forgotIdent}
                   onChange={(e) => setForgotIdent(e.target.value)}
-                  placeholder="Username or email"
                   className="min-h-[44px]"
                   required
                 />
@@ -905,10 +782,6 @@ export function AuthWorkspace({
                 {busy ? 'Dispatching...' : 'Send Recovery Link'}
               </button>
             </form>
-            <div className="rounded-xl border border-line bg-bg p-3 text-xs text-muted">
-              If you no longer have access to your verified institutional email address, contact
-              department portal support for identity assistance.
-            </div>
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
               <button
                 type="button"
@@ -931,13 +804,11 @@ export function AuthWorkspace({
         {/* 6. RESET PASSWORD */}
         {mode === 'reset' && (
           <form onSubmit={handleReset} className="flex flex-col gap-3.5">
-            <h2 className="text-xl font-bold text-ink">Set New Passphrase</h2>
-            <p className="text-xs text-muted">
-              Enter your single-use recovery token and a strong 12+ character password.
-            </p>
+            <h1 className="border-b border-accent/20 pb-2 text-center text-xl leading-tight font-extrabold text-accent-text">Set New Password</h1>
             <label className="flex flex-col gap-1 text-xs font-semibold text-ink">
               Recovery Token
               <input
+                placeholder="Paste recovery token"
                 value={resetTokenInput}
                 onChange={(e) => setResetTokenInput(e.target.value)}
                 className="min-h-[42px] font-mono text-xs"
@@ -945,10 +816,12 @@ export function AuthWorkspace({
               />
             </label>
             <label className="flex flex-col gap-1 text-xs font-semibold text-ink">
-              New Password (12+ chars)
+              New Password (6–8 digits)
               <div className="flex items-center gap-1.5">
                 <input
+                  {...newPasswordInput}
                   type={showResetPw ? 'text' : 'password'}
+                  placeholder="6–8 digits"
                   value={resetNewPw}
                   onChange={(e) => setResetNewPw(e.target.value)}
                   className="min-h-[42px] min-w-0 flex-1"
@@ -967,22 +840,15 @@ export function AuthWorkspace({
             <label className="flex flex-col gap-1 text-xs font-semibold text-ink">
               Confirm New Password
               <input
+                {...newPasswordInput}
                 type={showResetPw ? 'text' : 'password'}
+                placeholder="Re-enter password"
                 value={resetConfirmPw}
                 onChange={(e) => setResetConfirmPw(e.target.value)}
                 className="min-h-[42px]"
                 required
               />
             </label>
-            <div>
-              <div className="mb-1 h-1.5 w-full overflow-hidden rounded-full bg-bg">
-                <div
-                  className={`h-full transition-all ${resetStrength.color}`}
-                  style={{ width: `${resetStrength.score * 25}%` }}
-                />
-              </div>
-              <p className="text-[11px] text-muted">{resetStrength.label}</p>
-            </div>
             <button
               type="submit"
               disabled={busy}
@@ -1003,10 +869,7 @@ export function AuthWorkspace({
         {/* 7. PRIVILEGED INVITATION ACCEPTANCE */}
         {mode === 'invite' && (
           <form onSubmit={handleAcceptInvite} className="flex flex-col gap-3.5">
-            <div className="flex items-center gap-2 text-accent-text">
-              <UserCheck className="h-5 w-5" />
-              <h2 className="text-xl font-bold text-ink">Accept Role Invitation</h2>
-            </div>
+            <h1 className="border-b border-accent/20 pb-2 text-center text-xl leading-tight font-extrabold text-accent-text">Accept Role Invitation</h1>
             {inviteInvalid || !queryToken ? (
               <StatusAlert
                 kind="error"
@@ -1041,9 +904,11 @@ export function AuthWorkspace({
                   />
                 </label>
                 <label className="flex flex-col gap-1 text-xs font-semibold text-ink">
-                  Password (12+ chars)
+                  Password (6–8 digits)
                   <input
+                    {...newPasswordInput}
                     type="password"
+                    placeholder="6–8 digits"
                     value={invitePw}
                     onChange={(e) => setInvitePw(e.target.value)}
                     className="min-h-[42px]"
@@ -1053,7 +918,9 @@ export function AuthWorkspace({
                 <label className="flex flex-col gap-1 text-xs font-semibold text-ink">
                   Confirm Password
                   <input
+                    {...newPasswordInput}
                     type="password"
+                    placeholder="Re-enter password"
                     value={inviteConfirm}
                     onChange={(e) => setInviteConfirm(e.target.value)}
                     className="min-h-[42px]"
@@ -1085,11 +952,7 @@ export function AuthWorkspace({
             <div className="inline-flex h-11 w-11 items-center justify-center rounded-xl bg-amber-500/15 text-amber-600">
               <Clock className="h-5 w-5" />
             </div>
-            <h2 className="text-xl font-bold text-ink">Account Pending Activation</h2>
-            <p className="text-xs leading-relaxed text-muted">
-              Student accounts require verified institutional email confirmation and HOD/Admin
-              approval before dashboard, attendance, timetable, and exam access is granted.
-            </p>
+            <h1 className="border-b border-accent/20 pb-2 text-center text-xl leading-tight font-extrabold text-accent-text">Account Pending Activation</h1>
             <div className="flex flex-wrap gap-2">
               <button
                 type="button"
@@ -1112,25 +975,16 @@ export function AuthWorkspace({
         {/* 9. FIRST-LOGIN INSTITUTIONAL ACCOUNT ACTIVATION (BULK IMPORTED STUDENT / FACULTY) */}
         {mode === 'activate' && (
           <div className="flex flex-col gap-4">
-            <div>
-              <div className="flex items-center justify-between gap-2">
-                <h2 className="text-xl font-bold text-ink">Activate Institutional ID</h2>
-                <Badge>FIRST LOGIN</Badge>
-              </div>
-              <p className="mt-1 text-xs text-muted">
-                Imported Students (<span className="font-mono">TBCS25xxx</span>) and Faculty (<span className="font-mono">FAC-xxx</span>)
-                verify via institutional email OTP and create their own secure passphrase.
-              </p>
-            </div>
+            <h1 className="border-b border-accent/20 pb-2 text-center text-xl leading-tight font-extrabold text-accent-text">Activate Institutional ID</h1>
 
-            <form onSubmit={handleSendActivationOtp} className="flex flex-col gap-2.5 rounded-xl border border-line bg-bg p-3.5">
+            <form onSubmit={handleSendActivationOtp} className="flex flex-col gap-2.5 border-b border-line pb-3">
               <label className="flex flex-col gap-1 text-xs font-semibold text-ink">
-                1. Enrollment ID, Faculty ID, or Registered Email
+                Enrollment ID, Faculty ID, or Registered Email
                 <div className="flex flex-col gap-2 sm:flex-row">
                   <input
+                    placeholder="Enrollment ID, faculty ID or email"
                     value={actIdent}
                     onChange={(e) => setActIdent(e.target.value)}
-                    placeholder="e.g. TBCS25116 or FAC-101"
                     className="min-h-[44px] min-w-0 flex-1 font-mono"
                     required
                   />
@@ -1156,34 +1010,34 @@ export function AuthWorkspace({
 
             <form onSubmit={handleCompleteActivation} className="flex flex-col gap-3">
               <label className="flex flex-col gap-1 text-xs font-semibold text-ink">
-                2. 6-Digit Email Activation OTP
+                Email OTP (6 digits)
                 <input
                   inputMode="numeric"
                   autoComplete="one-time-code"
                   maxLength={6}
                   pattern="\d{6}"
+                  placeholder="6-digit code"
                   value={actOtp}
                   onChange={(e) => setActOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                  placeholder="Enter 6-digit code"
                   className="min-h-[44px] font-mono text-base font-bold tracking-[0.35em]"
                   required
                 />
               </label>
               <label className="flex flex-col gap-1 text-xs font-semibold text-ink">
-                3. Create Passphrase (12+ chars, mixed case, number &amp; symbol)
+                New Password (6–8 digits)
                 <div className="relative">
                   <input
+                    {...newPasswordInput}
                     type={actShowPw ? 'text' : 'password'}
-                    autoComplete="new-password"
+                    placeholder="6–8 digits"
                     value={actNewPw}
                     onChange={(e) => setActNewPw(e.target.value)}
-                    placeholder="Minimum 12 characters"
                     className="min-h-[44px] w-full pr-10"
                     required
                   />
                   <button
                     type="button"
-                    aria-label={actShowPw ? 'Hide passphrase' : 'Show passphrase'}
+                    aria-label={actShowPw ? 'Hide password' : 'Show password'}
                     onClick={() => setActShowPw((v) => !v)}
                     className="absolute inset-y-0 right-2 flex min-h-[44px] items-center px-1 text-muted hover:text-ink"
                   >
@@ -1192,13 +1046,14 @@ export function AuthWorkspace({
                 </div>
               </label>
               <label className="flex flex-col gap-1 text-xs font-semibold text-ink">
-                Confirm Passphrase
+                Confirm Password
                 <input
+                  {...newPasswordInput}
                   type={actShowPw ? 'text' : 'password'}
-                  autoComplete="new-password"
+
+                  placeholder="Re-enter password"
                   value={actConfirmPw}
                   onChange={(e) => setActConfirmPw(e.target.value)}
-                  placeholder="Re-enter passphrase"
                   className="min-h-[44px]"
                   required
                 />

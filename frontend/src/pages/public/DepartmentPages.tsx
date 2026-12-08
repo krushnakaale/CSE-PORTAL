@@ -411,10 +411,10 @@ export function AboutPage({ entries }: { entries: Entry[] }) {
           role="tabpanel"
           id={`about-panel-${activeItem.id}`}
           aria-labelledby={`about-tab-${activeItem.id}`}
-          className="min-w-0 overflow-hidden rounded-xl border border-line bg-surface shadow-xs"
+          className="min-w-0 overflow-hidden border-t border-line md:rounded-xl md:border md:bg-surface md:shadow-xs"
         >
           {/* Stable Window Chrome Header */}
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-bg/60 px-3 py-2 sm:px-4">
+          <div className="hidden flex-wrap items-center justify-between gap-2 border-b border-line bg-bg/60 px-4 py-2 md:flex">
             <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
               <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full bg-accent" />
               <span className="whitespace-nowrap font-mono text-[10px] font-bold uppercase tracking-wider text-accent-text sm:tracking-widest">
@@ -432,7 +432,7 @@ export function AboutPage({ entries }: { entries: Entry[] }) {
             </span>
           </div>
 
-          <div className="border-b border-line/70 px-3 py-2 sm:px-4 sm:py-2.5">
+          <div className="border-b border-line/70 py-2 md:px-4 md:py-2.5">
             <h2
               data-about-window-title
               className="text-base font-extrabold tracking-tight text-ink sm:text-lg"
@@ -443,11 +443,11 @@ export function AboutPage({ entries }: { entries: Entry[] }) {
           </div>
 
           {/* Animated Record Content Stage */}
-          <div key={activeItem.id} className="investigation-stage p-3 sm:p-4">
+          <div key={activeItem.id} className="investigation-stage py-3 md:p-4">
             {activeItem.id === 'identity' && (
               <div className="flex flex-col gap-2.5 sm:gap-3">
                 {/* Compact Department Profile + Embedded CSE Hologram */}
-                <div className="rounded-xl border border-line bg-bg/50 p-2.5 sm:p-3.5">
+                <div className="md:rounded-xl md:border md:border-line md:bg-bg/50 md:p-3.5">
                   <div className="flex items-center justify-between gap-3">
                     <div className="min-w-0 flex-1 space-y-1.5">
                       <div className="flex flex-wrap items-center gap-1.5">
@@ -480,7 +480,7 @@ export function AboutPage({ entries }: { entries: Entry[] }) {
                   {identityMetadata.map((item) => (
                     <div
                       key={item.k}
-                      className="rounded-lg border border-line bg-bg px-2.5 py-2 sm:px-3"
+                      className="border-t border-line py-2 md:rounded-lg md:border md:bg-bg md:px-3"
                     >
                       <dt className="font-mono text-[10px] font-bold uppercase tracking-widest text-accent-text">
                         {item.k}
@@ -844,7 +844,7 @@ export function FacultyPage({ entries }: { entries: Entry[] }) {
                   className="studio-card flex flex-col justify-between gap-3 border border-line bg-surface p-3.5 shadow-xs sm:p-4"
                 >
                   <div className="flex items-start gap-3">
-                    <div className="h-14 w-14 shrink-0 overflow-hidden rounded-xl border border-line bg-bg">
+                    <div className="h-11 w-11 shrink-0 overflow-hidden rounded-full bg-bg sm:h-14 sm:w-14 sm:rounded-xl sm:border sm:border-line">
                       {info.photo ? (
                         <img src={info.photo} alt={e.title} className="h-full w-full object-cover" loading="lazy" />
                       ) : (
@@ -865,7 +865,7 @@ export function FacultyPage({ entries }: { entries: Entry[] }) {
                   </div>
 
                   {info.specialization.length > 0 && (
-                    <div className="flex flex-wrap gap-1">
+                    <div className="flex flex-wrap gap-x-3 gap-y-1 sm:gap-1">
                       {info.specialization.slice(0, 3).map((spec) => (
                         <button
                           key={spec}
@@ -874,7 +874,7 @@ export function FacultyPage({ entries }: { entries: Entry[] }) {
                             setQuery(spec);
                             setPage(1);
                           }}
-                          className="min-h-[32px] rounded-md border border-line bg-bg px-2 py-0.5 text-[11px] font-medium text-ink hover:border-accent-text"
+                          className="min-h-[44px] text-xs font-medium text-accent-text hover:underline sm:min-h-[32px] sm:rounded-md sm:border sm:border-line sm:bg-bg sm:px-2 sm:text-ink"
                         >
                           {spec}
                         </button>
@@ -882,14 +882,14 @@ export function FacultyPage({ entries }: { entries: Entry[] }) {
                     </div>
                   )}
 
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-2.5 text-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs sm:border-t sm:border-line sm:pt-2.5">
                     <span className="truncate text-muted">
                       {info.experience || 'Faculty'} {info.office ? `· ${info.office}` : ''}
                     </span>
                     <button
                       type="button"
                       onClick={() => setSelectedFaculty(e)}
-                      className="studio-btn inline-flex min-h-[40px] items-center border border-line bg-bg px-3 font-bold text-ink hover:border-accent-text hover:text-accent-text"
+                      className="inline-flex min-h-[44px] items-center font-bold text-accent-text hover:underline sm:rounded-lg sm:border sm:border-line sm:bg-bg sm:px-3"
                     >
                       Profile →
                     </button>
@@ -1031,9 +1031,9 @@ export function ContactPage({ entries }: { entries: Entry[] }) {
       title="Connect With CSE Department"
       subtitle="Department contact information and enquiries."
     >
-      <div className="grid grid-cols-1 gap-10 lg:grid-cols-[1fr_1.1fr]">
-        <div className="flex flex-col gap-6">
-          <div className="space-y-4 border-b border-line pb-6">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-[1fr_1.1fr] lg:gap-10">
+        <div className="flex flex-col gap-4 lg:gap-6">
+          <div className="space-y-2 border-b border-line pb-3 lg:space-y-4 lg:pb-6">
             <div className="flex items-start gap-3">
               <Building2 className="mt-1 h-5 w-5 text-accent-text" />
               <div>
@@ -1045,7 +1045,7 @@ export function ContactPage({ entries }: { entries: Entry[] }) {
                 </p>
               </div>
             </div>
-            <div className="grid grid-cols-1 gap-3 pt-2 text-xs text-muted sm:grid-cols-2">
+            <div className="flex flex-wrap gap-x-4 text-xs text-muted">
               <div className="flex items-center gap-2">
                 <a className="min-h-[44px] content-center text-accent-text underline" href="https://tgpcet.edu.in/CSE-dept.php">
                   Official department page
@@ -1071,7 +1071,7 @@ export function ContactPage({ entries }: { entries: Entry[] }) {
                       type="button"
                       aria-expanded={isOpen}
                       onClick={() => setOpenFaq(isOpen ? null : idx)}
-                      className="flex w-full items-center justify-between gap-3 py-3.5 text-left text-sm font-bold text-ink"
+                      className="flex min-h-[44px] w-full items-center justify-between gap-3 py-2 text-left text-sm font-bold text-ink sm:py-3.5"
                     >
                       <span>{faq.q}</span>
                       <ChevronDown
@@ -1090,8 +1090,8 @@ export function ContactPage({ entries }: { entries: Entry[] }) {
           </div>
         </div>
 
-        <div className="studio-card border border-line bg-surface p-6 shadow-xs sm:p-8">
-          <h2 className="text-2xl font-bold text-ink">Department Enquiry Form</h2>
+        <div className="border-t border-line pt-3 md:rounded-xl md:border md:bg-surface md:p-8">
+          <h2 className="text-center text-2xl font-bold text-ink">Department Enquiry Form</h2>
           <p className="mt-1 mb-5 text-sm text-muted">
             Enquiries are logged directly for review by HOD and Administration staff.
           </p>

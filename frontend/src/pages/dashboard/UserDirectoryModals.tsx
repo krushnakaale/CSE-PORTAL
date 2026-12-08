@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { History, KeyRound, Laptop, ShieldAlert, Trash2 } from 'lucide-react';
 import { ActiveSessionItem, AuditLogItem, User } from '../../types';
+import { newPasswordInput } from '../../utils/passwordPolicy';
 import { api } from '../../services/api';
 import { Badge, ModalDialog, StatusAlert } from '../../components/ui/UiPrimitives';
 
@@ -438,16 +439,15 @@ export function UserDirectoryModals({
         >
           <div className="flex items-center gap-2 text-xs text-muted">
             <KeyRound className="h-4 w-4 text-accent-text" />
-            <span>Enter a strong password between 12 and 256 characters.</span>
+            <span>Enter a password with 6–8 digits.</span>
           </div>
           <label className="flex flex-col gap-1 text-xs font-semibold text-ink">
             New Password
             <input
               required
               type="password"
-              minLength={12}
-              maxLength={256}
-              placeholder="Minimum 12 characters"
+              {...newPasswordInput}
+              placeholder="6–8 digits"
               value={newPassword}
               onChange={(e) => setNewPassword(e.target.value)}
             />

@@ -1,4 +1,5 @@
 import hashlib
+import re
 import secrets
 import time
 from collections import defaultdict, deque
@@ -13,20 +14,17 @@ from app.core.config import ALLOWED_UPLOAD_EXTENSIONS, ALLOWED_UPLOAD_MIMES
 ph = PasswordHasher()
 
 
-COMMON_WEAK_PASSWORDS = {
-    'password1234', 'password12345', '123456789012', 'qwertyuiop12',
-    'adminpassword', 'letmein12345', 'welcome12345', 'cseportal1234',
-}
+NUMERIC_PASSWORD_RE = re.compile(r'[0-9]{6,8}')
+SEQUENTIAL_DIGITS = ('01234567890123456789', '98765432109876543210')
 
 
 def validate_password_policy(plain: str) -> None:
-    if not 12 <= len(plain) <= 256:
-        raise HTTPException(status_code=422, detail='Password must contain 12 to 256 characters.')
-    lowered = plain.strip().lower()
-    if lowered in COMMON_WEAK_PASSWORDS or len(set(plain)) < 4:
+    if not NUMERIC_PASSWORD_RE.fullmatch(plain):
+        raise HTTPException(status_code=422, detail='Password must contain 6 to 8 digits.')
+    if len(set(plain)) < 4 or any(plain in sequence for sequence in SEQUENTIAL_DIGITS):
         raise HTTPException(
             status_code=422,
-            detail='Choose a stronger passphrase avoiding common or repetitive patterns.',
+            detail='Choose a password with at least four different digits and avoid sequences such as 123456.',
         )
 
 

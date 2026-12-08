@@ -28,13 +28,13 @@ export function PublicSectionShell({
   if (!section) return null;
 
   return (
-    <div className={compactHeader ? 'flex flex-col gap-3 sm:gap-4' : 'flex flex-col gap-4 sm:gap-6'}>
+    <div className={compactHeader ? 'flex flex-col gap-2.5 sm:gap-4' : 'flex flex-col gap-3 sm:gap-6'}>
       {/* Compact Editorial Header — Tight Mobile Spacing & Instant Fold Access */}
       <header
         className={
           compactHeader
             ? 'flex flex-col gap-1 border-b border-line pb-2.5 sm:gap-1.5 sm:pb-3'
-            : 'flex flex-col gap-2 border-b border-line pb-3 sm:gap-2.5 sm:pb-5'
+            : 'flex flex-col gap-1.5 border-b border-line pb-2.5 sm:gap-2.5 sm:pb-5'
         }
       >
         <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-xs font-semibold text-muted">
@@ -54,7 +54,7 @@ export function PublicSectionShell({
               className={
                 compactHeader
                   ? 'text-xl font-black tracking-tight text-ink sm:text-2xl'
-                  : 'text-2xl font-black tracking-tight text-ink sm:text-4xl'
+                  : 'text-[1.375rem] leading-tight font-black tracking-tight text-ink sm:text-4xl'
               }
             >
               {title || section.name}

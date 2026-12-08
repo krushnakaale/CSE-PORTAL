@@ -137,12 +137,12 @@ export function HomePage({ entries, user = null }: { entries: Entry[]; user?: Us
   const overviewReadMorePath = overviewTab === 'hod' ? '/hod-desk' : '/about';
 
   return (
-    <div className="flex flex-col gap-2 sm:gap-3.5">
+    <div className="flex flex-col gap-4 lg:gap-6">
       {/* 1. COMPACT HERO + INTEGRATED CSE HOLOGRAM */}
       <section
         data-home-hero="true"
         aria-label="Department identity"
-        className="hero-stage studio-card relative border border-line bg-surface px-3 py-2.5 shadow-xs sm:px-6 sm:py-4"
+        className="hero-stage studio-card relative rounded-none py-2.5 sm:rounded-xl sm:border sm:border-line sm:bg-surface sm:px-6 sm:py-4 sm:shadow-xs"
       >
         <div className="flex items-center justify-between gap-2.5 sm:gap-6">
           <div className="min-w-0 flex-1">
@@ -189,7 +189,7 @@ export function HomePage({ entries, user = null }: { entries: Entry[]; user?: Us
       <section
         data-home-stats="true"
         aria-label="Live MongoDB department statistics"
-        className="reveal-stage studio-card overflow-hidden border border-line bg-surface shadow-xs"
+        className="reveal-stage overflow-hidden border-y border-line"
       >
         <div className="grid grid-cols-2 divide-x divide-y divide-line min-[360px]:grid-cols-4 min-[360px]:divide-y-0">
           {statItems.map((st) => (
@@ -211,16 +211,15 @@ export function HomePage({ entries, user = null }: { entries: Entry[]; user?: Us
       </section>
 
       {/* 3. BENTO GRID: MOBILE SEQUENCE QUICK ACCESS -> UPDATES; DESKTOP SIDE-BY-SIDE */}
-      <div className="grid grid-cols-1 gap-2.5 lg:grid-cols-[1.35fr_0.9fr] lg:gap-4">
+      <div className="grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)] lg:gap-8">
         {/* QUICK ACCESS: 4 mobile slots (Academics, Faculty, Projects, More); 8 shortcuts on desktop */}
         <section
           data-home-quick="true"
           aria-label="Quick navigation shortcuts"
-          className="reveal-stage order-1 studio-card relative border border-line bg-surface p-2 sm:p-4 shadow-xs lg:order-2"
+          className="reveal-stage order-1 relative pb-2 lg:order-2 lg:border-l lg:border-line lg:pl-8"
         >
-          <div className="mb-2 hidden items-center justify-between md:flex">
+          <div className="mb-2 px-0.5">
             <h2 className="text-sm font-extrabold text-ink sm:text-base">Quick Access</h2>
-            <span className="font-mono text-[10px] font-bold uppercase text-muted">8 Sections</span>
           </div>
 
           {/* Mobile 4-slot horizontal dock */}
@@ -233,10 +232,10 @@ export function HomePage({ entries, user = null }: { entries: Entry[]; user?: Us
               <Link
                 key={item.to}
                 to={item.to}
-                className="studio-btn flex min-h-[48px] flex-col items-center justify-center gap-0.5 rounded-xl border border-line bg-bg px-1 py-1 text-[11px] font-bold text-ink hover:border-accent-text"
+                className="flex min-h-[52px] min-w-0 flex-col items-center justify-center gap-1.5 rounded-lg px-0.5 py-1 text-center text-[11px] leading-tight font-semibold text-ink transition-colors hover:bg-accent/8 hover:text-accent-text"
               >
                 <item.icon className="h-4 w-4 text-accent-text" />
-                <span className="truncate">{item.label}</span>
+                <span>{item.label}</span>
               </Link>
             ))}
             <button
@@ -244,7 +243,7 @@ export function HomePage({ entries, user = null }: { entries: Entry[]; user?: Us
               aria-expanded={moreOpen}
               aria-haspopup="menu"
               onClick={() => setMoreOpen((v) => !v)}
-              className="studio-btn flex min-h-[48px] flex-col items-center justify-center gap-0.5 rounded-xl border border-line bg-bg px-1 py-1 text-[11px] font-bold text-ink hover:border-accent-text"
+              className="flex min-h-[52px] min-w-0 flex-col items-center justify-center gap-1.5 rounded-lg px-0.5 py-1 text-center text-[11px] leading-tight font-semibold text-ink transition-colors hover:bg-accent/8 hover:text-accent-text"
             >
               <MoreHorizontal className="h-4 w-4 text-accent-text" />
               <span>More</span>
@@ -274,12 +273,12 @@ export function HomePage({ entries, user = null }: { entries: Entry[]; user?: Us
           )}
 
           {/* Desktop 8-shortcut grid */}
-          <div className="hidden grid-cols-2 gap-2 md:grid">
+          <div className="hidden grid-cols-2 gap-x-5 md:grid">
             {DESKTOP_SHORTCUTS.map((item) => (
               <Link
                 key={item.to}
                 to={item.to}
-                className="studio-btn flex min-h-[44px] items-center justify-between gap-2 rounded-xl border border-line bg-bg px-3 py-2 text-xs font-bold text-ink hover:border-accent-text hover:text-accent-text"
+                className="studio-btn flex min-h-[44px] items-center justify-between gap-2 border-b border-line px-1 py-2 text-xs font-semibold text-ink hover:text-accent-text"
               >
                 <span className="inline-flex items-center gap-2 truncate">
                   <item.icon className="h-4 w-4 shrink-0 text-accent-text" />
@@ -296,11 +295,11 @@ export function HomePage({ entries, user = null }: { entries: Entry[]; user?: Us
           id="updates"
           data-home-updates="true"
           aria-label="Department updates"
-          className="reveal-stage order-2 studio-card flex flex-col justify-between border border-line bg-surface p-2.5 sm:p-4 shadow-xs lg:order-1"
+          className="reveal-stage order-2 flex flex-col border-t border-line pt-2 lg:order-1 lg:border-t-0 lg:pt-0"
         >
           <div>
-            <div className="flex flex-wrap items-center justify-between gap-1.5 border-b border-line pb-1.5">
-              <div className="flex items-center gap-2">
+            <div className="flex flex-col gap-1 border-b border-line sm:gap-1.5 sm:pb-2">
+              <div className="flex items-center justify-between gap-2">
                 <h2 className="text-sm font-extrabold text-ink sm:text-base">Department Updates</h2>
                 <Link
                   to={updatesViewAllPath}
@@ -309,7 +308,7 @@ export function HomePage({ entries, user = null }: { entries: Entry[]; user?: Us
                   View All ↗
                 </Link>
               </div>
-              <div className="grid w-full grid-cols-3 gap-1 rounded-xl border border-line bg-bg p-0.5 sm:w-auto sm:flex" role="tablist" aria-label="Department updates categories">
+              <div className="grid w-full grid-cols-3 gap-1 sm:flex sm:gap-4" role="tablist" aria-label="Department updates categories">
                 {[
                   { id: 'notices' as const, label: 'Notices', count: notices.length, icon: FileText },
                   { id: 'events' as const, label: 'Events', count: events.length, icon: Calendar },
@@ -324,13 +323,13 @@ export function HomePage({ entries, user = null }: { entries: Entry[]; user?: Us
                       role="tab"
                       aria-selected={active}
                       onClick={() => setUpdatesTab(t.id)}
-                      className={`inline-flex min-h-[44px] items-center justify-center gap-1 rounded-lg px-2 py-1 text-[11px] font-bold transition sm:min-h-[34px] sm:px-2.5 sm:text-xs ${
-                        active ? 'bg-accent text-white shadow-xs' : 'text-muted hover:text-ink'
+                      className={`inline-flex min-h-[44px] items-center justify-center gap-1 border-b-2 border-transparent px-2 py-1 text-[12px] font-semibold transition sm:px-2.5 ${
+                        active ? 'border-accent-text text-accent-text' : 'text-muted hover:text-ink'
                       }`}
                     >
                       <Icon className="h-3 w-3 shrink-0 sm:h-3.5 sm:w-3.5" />
                       <span>{t.label}</span>
-                      <span className={`hidden sm:inline rounded-full px-1.5 py-0.5 font-mono text-[10px] ${active ? 'bg-white/20 text-white' : 'bg-surface text-ink'}`}>
+                      <span className={`hidden sm:inline rounded-full px-1.5 py-0.5 font-mono text-[10px] ${active ? 'text-accent-text' : 'text-muted'}`}>
                         {t.count}
                       </span>
                     </button>
@@ -347,7 +346,7 @@ export function HomePage({ entries, user = null }: { entries: Entry[]; user?: Us
                     <Link
                       key={item.id}
                       to={updatesViewAllPath}
-                      className={`min-h-[44px] items-center justify-between gap-2 py-1 text-xs transition-colors hover:text-accent-text ${
+                      className={`min-h-[44px] items-center justify-between gap-2 py-2 text-xs leading-snug transition-colors hover:text-accent-text ${
                         idx === 2 ? 'hidden sm:flex' : 'flex'
                       }`}
                     >
@@ -363,7 +362,7 @@ export function HomePage({ entries, user = null }: { entries: Entry[]; user?: Us
                         ) : (
                           <Award className="h-3.5 w-3.5 shrink-0 text-accent-text" />
                         )}
-                        <span className="truncate font-bold text-ink">{item.title}</span>
+                        <span className="line-clamp-2 break-words font-semibold text-ink">{item.title}</span>
                       </div>
                       <div className="flex shrink-0 items-center gap-1.5">
                         <span className="font-mono text-[10px] text-muted">
@@ -387,10 +386,10 @@ export function HomePage({ entries, user = null }: { entries: Entry[]; user?: Us
         id="overview"
         data-home-overview="true"
         aria-label="Department overview"
-        className="reveal-stage studio-card border border-line bg-surface p-2.5 sm:p-4 shadow-xs"
+        className="reveal-stage border-t border-line pt-2 lg:pt-4"
       >
-        <div className="flex flex-wrap items-center justify-between gap-1.5 border-b border-line pb-1.5">
-          <div className="flex items-center gap-2">
+        <div className="flex flex-col gap-1 border-b border-line sm:gap-1.5 sm:pb-2">
+          <div className="flex items-center justify-between gap-2">
             <h2 className="text-sm font-extrabold text-ink sm:text-base">Department Overview</h2>
             <Link
               to={overviewReadMorePath}
@@ -401,6 +400,7 @@ export function HomePage({ entries, user = null }: { entries: Entry[]; user?: Us
           </div>
           <CompactTabs
             ariaLabel="Department overview sections"
+            underlined
             active={overviewTab}
             onChange={setOverviewTab}
             tabs={[
@@ -442,10 +442,10 @@ export function HomePage({ entries, user = null }: { entries: Entry[]; user?: Us
       <section
         id="showcase"
         aria-label="Featured projects, research and placements"
-        className="reveal-stage grid grid-cols-1 gap-2.5 lg:grid-cols-[1.35fr_0.9fr] lg:gap-4"
+        className="reveal-stage grid grid-cols-1 gap-2.5 lg:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)] lg:gap-8"
       >
         {/* Featured Projects Compact Row */}
-        <div className="studio-card border border-line bg-surface p-2.5 sm:p-4 shadow-xs">
+        <div className="border-t border-line pt-2 lg:pt-4">
           <div className="mb-2 flex items-center justify-between gap-2">
             <h2 className="text-sm font-extrabold text-ink sm:text-base">Featured Projects</h2>
             <Link
@@ -455,12 +455,12 @@ export function HomePage({ entries, user = null }: { entries: Entry[]; user?: Us
               All Projects ↗
             </Link>
           </div>
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+          <div className="grid grid-cols-1 divide-y divide-line md:grid-cols-3 md:gap-4 md:divide-y-0">
             {projects.map((p, idx) => (
               <Link
                 key={p.id}
                 to={`/projects/${p.id}`}
-                className={`group flex min-h-[48px] items-center gap-2.5 rounded-xl border border-line bg-bg p-2 transition hover:border-accent-text ${
+                className={`group flex min-h-[48px] items-center gap-3 py-2 transition-colors hover:text-accent-text lg:items-start ${
                   idx === 2 ? 'hidden sm:flex' : 'flex'
                 }`}
               >
@@ -472,10 +472,9 @@ export function HomePage({ entries, user = null }: { entries: Entry[]; user?: Us
                   className="h-9 w-9 shrink-0 rounded-lg border border-line object-cover"
                 />
                 <div className="min-w-0 flex-1">
-                  <div className="truncate text-xs font-bold text-ink group-hover:text-accent-text">
+                  <div className="line-clamp-2 break-words text-xs leading-snug font-bold text-ink group-hover:text-accent-text">
                     {p.title}
                   </div>
-                  <div className="truncate text-[11px] text-muted">Capstone #{p.id}</div>
                 </div>
               </Link>
             ))}
@@ -486,7 +485,7 @@ export function HomePage({ entries, user = null }: { entries: Entry[]; user?: Us
         <div className="grid grid-cols-2 gap-2.5">
           <Link
             to="/research"
-            className="studio-card group flex min-h-[68px] flex-col justify-between border border-line bg-surface p-3 shadow-xs transition hover:border-accent-text"
+            className="group flex min-h-[68px] flex-col justify-between border-t border-line px-1 py-2 transition-colors hover:text-accent-text lg:justify-start lg:gap-2 lg:pt-4"
           >
             <div className="flex items-center justify-between gap-1">
               <FlaskConical className="h-4 w-4 text-accent-text" />
@@ -500,7 +499,7 @@ export function HomePage({ entries, user = null }: { entries: Entry[]; user?: Us
 
           <Link
             to="/placements"
-            className="studio-card group flex min-h-[68px] flex-col justify-between border border-line bg-surface p-3 shadow-xs transition hover:border-accent-text"
+            className="group flex min-h-[68px] flex-col justify-between border-t border-line px-1 py-2 transition-colors hover:text-accent-text lg:justify-start lg:gap-2 lg:pt-4"
           >
             <div className="flex items-center justify-between gap-1">
               <Briefcase className="h-4 w-4 text-accent-text" />

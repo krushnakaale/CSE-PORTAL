@@ -274,17 +274,18 @@ export function Navbar({ user, onOpenSearch }: NavbarProps) {
       {mobileOpen && (
         <div
           id="mobile-nav-drawer"
-          className="max-h-[75vh] overflow-y-auto border-t border-line bg-surface px-4 pb-5 pt-4 sm:px-8 lg:hidden"
+          className="max-h-[65dvh] overflow-y-auto border-t border-line bg-surface px-3 py-2 sm:px-8 sm:py-4 lg:hidden"
         >
-          <div className="mb-4 grid grid-cols-2 gap-1.5">
+          <div className="grid grid-cols-2 gap-1">
             {ALL_PUBLIC_PATHS.map((p) => {
               const active = location.pathname === p.path;
               return (
                 <Link
                   key={p.name}
                   to={p.path}
+                  aria-current={active ? 'page' : undefined}
                   onClick={() => setMobileOpen(false)}
-                  className={`flex min-h-[44px] items-center rounded-lg px-3 py-2 text-sm font-semibold ${
+                  className={`flex min-h-[44px] min-w-0 items-center rounded-lg px-2.5 py-2 text-[13px] leading-snug font-semibold sm:text-sm ${
                     active
                       ? 'bg-accent/12 text-accent-text'
                       : 'text-muted hover:bg-accent/8 hover:text-ink'
@@ -303,7 +304,7 @@ export function Navbar({ user, onOpenSearch }: NavbarProps) {
     {!inPortal && (
       <nav
         aria-label="Mobile quick navigation"
-        className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-surface/95 px-1.5 py-1 backdrop-blur-md shadow-lg lg:hidden"
+        className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-surface/95 px-1.5 pt-1 pb-[calc(0.25rem+env(safe-area-inset-bottom))] backdrop-blur-md shadow-lg lg:hidden"
       >
         <div className="mx-auto grid max-w-md grid-cols-5 gap-1">
           {[

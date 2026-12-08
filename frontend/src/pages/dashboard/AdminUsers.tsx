@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { ChevronLeft, ChevronRight, MoreHorizontal } from 'lucide-react';
+import { newPasswordInput } from '../../utils/passwordPolicy';
 import { api } from '../../services/api';
 import { User, UserDirectoryResponse } from '../../types';
 import { Badge, SearchFilterBar, StatusAlert } from '../../components/ui/UiPrimitives';
@@ -159,9 +160,9 @@ export function AdminUsers({ currentUser, onError }: AdminUsersProps) {
         className="studio-card flex max-w-4xl flex-col gap-4 border border-line bg-surface p-6 shadow-sm"
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="text-lg font-bold text-ink">Create new account</h3>
+          <h3 className="text-center text-lg font-bold text-ink">Create new account</h3>
           <small className="text-xs font-medium text-muted">
-            Password must be 12–256 characters
+            Password must contain 6–8 digits
           </small>
         </div>
 
@@ -195,13 +196,12 @@ export function AdminUsers({ currentUser, onError }: AdminUsersProps) {
           </label>
 
           <label className="flex flex-col gap-1.5 text-sm font-semibold text-ink">
-            Password (12+ chars)
+            Password (6–8 digits)
             <input
               required
               type="password"
-              minLength={12}
-              maxLength={256}
-              placeholder="Minimum 12 characters"
+              {...newPasswordInput}
+              placeholder="6–8 digits"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
             />
@@ -249,14 +249,14 @@ export function AdminUsers({ currentUser, onError }: AdminUsersProps) {
       </form>
 
       {/* Preserved Role Filter Tabs */}
-      <div className="flex flex-wrap gap-2.5" role="tablist" aria-label="Filter users by role">
+      <div className="no-scrollbar flex gap-1.5 overflow-x-auto sm:flex-wrap sm:gap-2.5" role="tablist" aria-label="Filter users by role">
         <button
           type="button"
           onClick={() => {
             setFilterRole('all');
             setPage(1);
           }}
-          className={`inline-flex items-center gap-2 rounded-xl border px-4 py-2 text-xs font-bold transition ${
+          className={`inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-lg border px-2 py-1 text-xs font-bold transition sm:gap-2 sm:rounded-xl sm:px-4 sm:py-2 ${
             filterRole === 'all'
               ? 'border-accent bg-accent text-white'
               : 'border-line bg-surface text-ink hover:border-accent-text'
@@ -272,7 +272,7 @@ export function AdminUsers({ currentUser, onError }: AdminUsersProps) {
               setFilterRole(r);
               setPage(1);
             }}
-            className={`inline-flex items-center gap-2 rounded-xl border px-4 py-2 text-xs font-bold transition ${
+            className={`inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-lg border px-2 py-1 text-xs font-bold transition sm:gap-2 sm:rounded-xl sm:px-4 sm:py-2 ${
               filterRole === r
                 ? 'border-accent bg-accent text-white'
                 : 'border-line bg-surface text-ink hover:border-accent-text'
@@ -289,13 +289,15 @@ export function AdminUsers({ currentUser, onError }: AdminUsersProps) {
       {/* REDESIGNED USER DIRECTORY: Server Search, Compact Strips & Pagination */}
       <div id="user-directory" className="flex flex-col gap-3">
         {/* Directory Search, Status & Page-Size Bar */}
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:items-center">
-          <SearchFilterBar
-            value={searchInput}
-            onChange={setSearchInput}
-            label="Search users directory"
-            placeholder="Search by full name, @username, email, or enrollment/employee ID..."
-          />
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:items-center">
+          <div className="col-span-2 min-w-0 sm:col-span-1">
+            <SearchFilterBar
+              value={searchInput}
+              onChange={setSearchInput}
+              label="Search users directory"
+              placeholder="Search by full name, @username, email, or enrollment/employee ID..."
+            />
+          </div>
           <select
             aria-label="Filter by account status"
             value={statusFilter}
@@ -303,7 +305,7 @@ export function AdminUsers({ currentUser, onError }: AdminUsersProps) {
               setStatusFilter(e.target.value as 'all' | 'active' | 'inactive');
               setPage(1);
             }}
-            className="text-xs font-semibold"
+            className="compact-filter-select text-xs font-semibold"
           >
             <option value="all">All statuses</option>
             <option value="active">Active only</option>
@@ -316,7 +318,7 @@ export function AdminUsers({ currentUser, onError }: AdminUsersProps) {
               setLimit(Number(e.target.value));
               setPage(1);
             }}
-            className="text-xs font-semibold"
+            className="compact-filter-select text-xs font-semibold"
           >
             <option value={10}>10 / page</option>
             <option value={20}>20 / page</option>

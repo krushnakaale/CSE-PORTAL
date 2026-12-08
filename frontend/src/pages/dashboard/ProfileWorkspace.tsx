@@ -25,6 +25,7 @@ import {
   User,
 } from '../../types';
 import { api, zodValidator } from '../../services/api';
+import { NEW_PASSWORD_MESSAGE, NEW_PASSWORD_PATTERN, newPasswordInput } from '../../utils/passwordPolicy';
 import { useTheme } from '../../themes/ThemeContext';
 import { Badge, SkeletonGrid, StatusAlert } from '../../components/ui/UiPrimitives';
 import { getInitials } from '../../utils/contentParsers';
@@ -66,8 +67,8 @@ type ProfileFormValues = z.infer<typeof profileSchema>;
 const passwordSchema = z
   .object({
     current_password: z.string().min(1, 'Current password is required'),
-    new_password: z.string().min(12, 'New password must be at least 12 characters').max(256),
-    confirm_password: z.string().min(12, 'Please confirm your new password'),
+    new_password: z.string().regex(new RegExp('^' + NEW_PASSWORD_PATTERN + '$'), NEW_PASSWORD_MESSAGE),
+    confirm_password: z.string().min(1, 'Please confirm your new password'),
     revoke_other_sessions: z.boolean(),
   })
   .refine((d) => d.new_password === d.confirm_password, {
@@ -411,7 +412,7 @@ export function ProfileWorkspace({
           { id: 'security', label: 'Password & Security', icon: KeyRound },
           { id: 'preferences', label: 'Notifications & Appearance', icon: Palette },
           { id: 'sessions', label: 'Active Sessions & Activity', icon: Laptop },
-        ].map((tab) => (
+        ].filter((tab) => !user.mfa_enrollment_required || tab.id === 'security').map((tab) => (
           <button
             key={tab.id}
             type="button"
@@ -441,7 +442,7 @@ export function ProfileWorkspace({
             className="studio-card flex flex-col gap-4 border border-line bg-surface p-6 shadow-xs"
             noValidate
           >
-            <h3 className="text-lg font-bold text-ink">Personal &amp; Contact Information</h3>
+            <h3 className="text-center text-lg font-bold text-ink">Personal &amp; Contact Information</h3>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               {activeUser.role === 'student' || activeUser.role === 'faculty' ? (
                 <div className="flex flex-col gap-1 text-xs font-semibold text-ink">
@@ -751,13 +752,13 @@ export function ProfileWorkspace({
 
       {/* TAB 2: SECURITY, MFA, EMAIL & PASSWORD */}
       {subTab === 'security' && (
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-          <form
+        <div className={`grid grid-cols-1 gap-6 ${user.mfa_enrollment_required ? 'mx-auto w-full max-w-lg' : 'lg:grid-cols-2'}`}>
+          {!user.mfa_enrollment_required && <form
             onSubmit={handlePwSubmit(onChangePassword)}
             className="studio-card flex flex-col gap-4 border border-line bg-surface p-6 shadow-xs"
             noValidate
           >
-            <div className="flex items-center gap-2">
+            <div className="flex items-center justify-center gap-2 text-center">
               <ShieldCheck className="h-5 w-5 text-accent-text" />
               <h3 className="text-lg font-bold text-ink">Update Account Password</h3>
             </div>
@@ -767,13 +768,13 @@ export function ProfileWorkspace({
               {pwErrors.current_password && <span className="text-xs text-red-600">{pwErrors.current_password.message}</span>}
             </label>
             <label className="flex flex-col gap-1 text-xs font-semibold text-ink">
-              New Password (minimum 12 characters)
-              <input type="password" autoComplete="new-password" {...registerPw('new_password')} />
+              New Password (6–8 digits)
+              <input type="password" {...newPasswordInput} {...registerPw('new_password')} />
               {pwErrors.new_password && <span className="text-xs text-red-600">{pwErrors.new_password.message}</span>}
             </label>
             <label className="flex flex-col gap-1 text-xs font-semibold text-ink">
-              Confirm New Password
-              <input type="password" autoComplete="new-password" {...registerPw('confirm_password')} />
+              Confirm New Password (6–8 digits)
+              <input type="password" {...newPasswordInput} {...registerPw('confirm_password')} />
               {pwErrors.confirm_password && <span className="text-xs text-red-600">{pwErrors.confirm_password.message}</span>}
             </label>
             <label className="flex items-center gap-2 text-xs font-semibold text-ink">
@@ -789,13 +790,13 @@ export function ProfileWorkspace({
                 {pwSubmitting ? 'Updating...' : 'Change Password'}
               </button>
             </div>
-          </form>
+          </form>}
 
           {/* TOTP MFA + Recovery Codes + Secure Email Change */}
           <div className="flex flex-col gap-6">
             <div className="studio-card flex flex-col gap-3 border border-line bg-surface p-6 shadow-xs text-xs">
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center justify-center gap-2 text-center">
+                <div className="flex items-center justify-center gap-2">
                   <KeyRound className="h-5 w-5 text-accent-text" />
                   <h3 className="text-base font-bold text-ink">Two-Factor Authentication (TOTP)</h3>
                 </div>
@@ -853,7 +854,7 @@ export function ProfileWorkspace({
                               setEnrollData(null);
                               setMfaConfirmCode('');
                               setStatus('Two-Factor Authentication enabled. Save your recovery codes below!');
-                              onUserUpdated({ ...user, mfa_enabled: true, mfa_enrollment_required: false });
+                              onUserUpdated({ ...user, mfa_enabled: true, mfa_enrollment_required: false, mfa_setup_recommended: false });
                               await Promise.all([refetchMfa(), refetchProfile()]);
                             } catch (err) {
                               setError(err instanceof Error ? err.message : 'Invalid TOTP code');
@@ -935,8 +936,8 @@ export function ProfileWorkspace({
               )}
             </div>
 
-            <div className="studio-card flex flex-col gap-3 border border-line bg-surface p-6 shadow-xs text-xs">
-              <h3 className="text-base font-bold text-ink">Secure Verified Email Change</h3>
+            {!user.mfa_enrollment_required && <div className="studio-card flex flex-col gap-3 border border-line bg-surface p-6 shadow-xs text-xs">
+              <h3 className="text-center text-base font-bold text-ink">Secure Verified Email Change</h3>
               <input
                 type="email"
                 value={newEmailInput}
@@ -993,7 +994,7 @@ export function ProfileWorkspace({
                   </button>
                 </div>
               )}
-            </div>
+            </div>}
           </div>
         </div>
       )}

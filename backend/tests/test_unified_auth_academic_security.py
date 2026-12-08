@@ -384,7 +384,7 @@ def test_totp_mfa_enrollment_challenge_recovery_code_and_password_reset(monkeypa
 
     rst = fresh2.post(
         '/api/v1/auth/reset-password',
-        json={'token': raw_token, 'new_password': 'HodNewSecurePass456!', 'confirm_password': 'HodNewSecurePass456!'},
+        json={'token': raw_token, 'new_password': '5802461', 'confirm_password': '5802461'},
         headers=HEADERS,
     )
     assert rst.status_code == 200
@@ -393,11 +393,11 @@ def test_totp_mfa_enrollment_challenge_recovery_code_and_password_reset(monkeypa
     # Reuse token rejected
     assert fresh2.post(
         '/api/v1/auth/reset-password',
-        json={'token': raw_token, 'new_password': 'HodNewSecurePass456!', 'confirm_password': 'HodNewSecurePass456!'},
+        json={'token': raw_token, 'new_password': '5802461', 'confirm_password': '5802461'},
         headers=HEADERS,
     ).status_code == 400
     # New password login STILL requires MFA!
-    relog = fresh2.post('/api/v1/login', json={'username': 'hod_u1', 'password': 'HodNewSecurePass456!'}, headers=HEADERS)
+    relog = fresh2.post('/api/v1/login', json={'username': 'hod_u1', 'password': '5802461'}, headers=HEADERS)
     assert relog.json().get('mfa_required') is True
 
 
@@ -463,7 +463,8 @@ def test_semester_isolation_faculty_allocation_and_promotion_engine():
     assert db.semester_history.count_documents({'student_id': sid, 'semester': 'Semester II'}) == 1
 
 
-def test_unified_auth_playwright_ui_and_responsive():
+def test_unified_auth_playwright_ui_and_responsive(monkeypatch):
+    monkeypatch.setattr('app.dependencies.auth.REQUIRE_PRIVILEGED_MFA', True)
     dist = REPO_ROOT / 'frontend' / 'dist'
     assert (dist / 'index.html').is_file()
     ALLOWED_ORIGINS.add('http://127.0.0.1:18005')
@@ -496,20 +497,56 @@ def test_unified_auth_playwright_ui_and_responsive():
             page.goto('http://127.0.0.1:18005/login', wait_until='networkidle')
             assert '/auth' in page.url
 
-            assert page.get_by_role('tab', name='Student Signup').count() == 0
-            assert page.get_by_role('tab', name='Recovery').count() == 0
-            page.get_by_role('tab', name='Activate ID').click()
+            assert page.get_by_role('tablist').count() == 0
+            expect(page.get_by_placeholder('Username or email', exact=True)).to_be_visible()
+            expect(page.get_by_placeholder('Enter password', exact=True)).to_be_visible()
+            expect(page.get_by_role('link', name='Back to Home', exact=True)).to_have_attribute('href', '/')
+            expect(page.get_by_role('heading', name='Sign in to Portal')).to_have_css('text-align', 'center')
+            page.get_by_role('link', name='Activate ID', exact=True).click()
             expect(page.get_by_role('heading', name='Activate Institutional ID')).to_be_visible()
-            page.get_by_role('tab', name='Sign In').click()
-            page.get_by_text('Forgot password?', exact=True).click()
+            expect(page.get_by_role('heading', name='Activate Institutional ID')).to_have_css('text-align', 'center')
+            page.get_by_role('button', name='Back to Sign In', exact=True).click()
+            page.get_by_role('link', name='Forgot password?', exact=True).click()
             expect(page.get_by_role('heading', name='Password Recovery')).to_be_visible()
-            page.get_by_role('tab', name='Sign In').click()
+            page.get_by_role('button', name='Back to Sign In', exact=True).click()
 
             # Responsive check 320px to 2560px across themes
             for w, h in [(320, 720), (1280, 800), (2560, 1440)]:
                 page.set_viewport_size({'width': w, 'height': h})
                 overflow = page.evaluate('document.documentElement.scrollWidth - window.innerWidth')
                 assert overflow <= 1, f'Overflow {overflow}px at {w}x{h}'
+
+            page.get_by_role('link', name='Back to Home', exact=True).click()
+            page.wait_for_url('http://127.0.0.1:18005/')
+
+            db.users.insert_one({
+                'username': 'mfa_browser_admin',
+                'role': 'admin',
+                'password': hash_password('BrowserMfaFixture5380!'),
+                'active': True,
+            })
+            requests = []
+            page.on('request', lambda request: requests.append(request.url))
+            page.goto('http://127.0.0.1:18005/login', wait_until='networkidle')
+            page.get_by_label('Username or Verified Email', exact=True).fill('mfa_browser_admin')
+            page.locator('input[autocomplete=current-password]').fill('BrowserMfaFixture5380!')
+            page.get_by_role('button', name='Sign in to Portal').click()
+            page.wait_for_url('**/portal/profile')
+            expect(page.get_by_role('button', name='Begin Authenticator Enrollment')).to_be_visible()
+            expect(page.get_by_role('alert')).to_have_count(0)
+            for path in ('/api/v1/admin/content', '/api/v1/analytics/overview', '/api/v1/notifications'):
+                assert not any(url.endswith(path) for url in requests)
+
+            page.get_by_role('button', name='Begin Authenticator Enrollment').click()
+            secret = page.locator('code').first.inner_text().replace(' ', '')
+            page.get_by_placeholder('Enter 6-digit code').fill(hotp_code(secret, int(time.time()) // 30))
+            page.get_by_role('button', name='Verify & Enable').click()
+            expect(page.get_by_text('Save Single-Use Recovery Codes', exact=False)).to_be_visible()
+            expect(page.get_by_role('navigation', name='Dashboard sections')).to_be_visible()
+            expect(page.get_by_role('alert')).to_have_count(0)
+            with page.expect_response(lambda response: response.url.endswith('/api/v1/analytics/overview')) as analytics:
+                page.get_by_role('button', name='Analytics Overview', exact=True).click()
+            assert analytics.value.status == 200
 
             br.close()
     finally:

@@ -287,6 +287,26 @@ def test_name_correction_only_applies_after_admin_reauthentication():
     assert admin.patch(review, headers=HEADERS).status_code == 409
 
 
+def test_new_password_rule_accepts_leading_zeros_and_preserves_legacy_login():
+    admin = login_client('admin')
+    account = {'username': 'password_policy_student', 'role': 'student'}
+    for invalid in ('30694', '306947125', 'abc12345', '123456', '111111'):
+        response = admin.post('/api/v1/admin/users', json={**account, 'password': invalid}, headers=HEADERS)
+        assert response.status_code == 422
+
+    first_password = '039581'
+    assert admin.post('/api/v1/admin/users', json={**account, 'password': first_password}, headers=HEADERS).status_code == 200
+    session = login_client(account['username'], first_password)
+    change = {'current_password': first_password, 'new_password': '70291364'}
+    assert session.post('/api/v1/auth/change-password', json=change, headers=HEADERS).status_code == 200
+    assert login_client(account['username'], change['new_password'])
+    assert admin.put(
+        f"/api/v1/admin/users/{account['username']}/password", json={'password': '8420693'}, headers=HEADERS,
+    ).status_code == 200
+    assert login_client(account['username'], '8420693')
+    db.users.delete_one({'username': account['username']})
+
+
 def test_upload_validation_and_traversal_block():
     fac_c = login_client('faculty')
     bad_ext = fac_c.post(
@@ -465,7 +485,7 @@ def test_admin_user_directory_pagination_search_sessions_and_activity():
             json={
                 'username': f'batch26_{i:02d}',
                 'role': 'student',
-                'password': 'BatchStudent1234!',
+                'password': '01680475',
                 'full_name': f'Scholar {i:02d}',
                 'email': f'scholar{i:02d}@campus.edu',
                 'enrollment_number': f'EN26-{i:03d}',
@@ -495,7 +515,7 @@ def test_admin_user_directory_pagination_search_sessions_and_activity():
     assert any(u['username'] == 'batch26_02' for u in inact['items'])
 
     # Admin session listing & revocation for target user
-    stu_s = login_client('batch26_01', 'BatchStudent1234!')
+    stu_s = login_client('batch26_01', '01680475')
     sessions = admin_c.get('/api/v1/admin/users/batch26_01/sessions').json()
     assert len(sessions) == 1
     sid = sessions[0]['session_id']

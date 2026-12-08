@@ -11,7 +11,7 @@ import {
 } from 'react-router-dom';
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
 import './style.css';
-import { api } from './services/api';
+import { api, ApiRequestError } from './services/api';
 import { Entry, User } from './types';
 import { ThemeProvider } from './themes/ThemeContext';
 import { findSectionByPath, resolveLegacyHashToPath } from './routes/sections';
@@ -136,7 +136,11 @@ function RouteController({
     robotsMeta.content = isPrivate ? 'noindex, nofollow' : 'index, follow';
   }, [location.pathname]);
 
-  const isAdminPortal = user?.role === 'admin' && location.pathname.startsWith('/portal');
+  const isPortalRoute = location.pathname.startsWith('/portal');
+  const requiresMfaSetup = isPortalRoute && Boolean(user?.mfa_enrollment_required);
+  const isAdminPortal = user?.role === 'admin' && isPortalRoute && !requiresMfaSetup;
+  const isAuthRoute = /^\/(?:auth|login|signup|forgot-password|reset-password)\/?$/.test(location.pathname);
+  const shouldLoadEntries = !isAuthRoute && !requiresMfaSetup;
   const {
     data: entries = [],
     isLoading,
@@ -144,42 +148,43 @@ function RouteController({
     error,
     refetch,
   } = useQuery<Entry[]>({
-    queryKey: ['portal-entries', isAdminPortal ? 'admin' : 'public'],
+    queryKey: ['portal-entries', isAdminPortal ? user.username : null],
     queryFn: () => api<Entry[]>(isAdminPortal ? 'admin/content' : 'content'),
+    enabled: shouldLoadEntries,
   });
+  const accessError = error instanceof ApiRequestError && (error.status === 401 || error.status === 403);
 
   const handleLogout = async () => {
     await api('logout', 'POST');
     onUserChange(null);
-    await refetch();
+    await queryClient.invalidateQueries({ queryKey: ['portal-entries'], refetchType: 'none' });
   };
 
   return (
-    <PublicLayout user={user} entries={entries}>
-      {isError && !entries.length ? (
+    <PublicLayout user={user} entries={entries} formOnly={isAuthRoute}>
+      {shouldLoadEntries && isError && !entries.length ? (
         <div
           role="alert"
           className="studio-card mx-auto my-8 max-w-xl border border-amber-500/40 bg-amber-500/10 p-6 text-sm text-ink"
         >
           <div className="font-bold text-amber-700 dark:text-amber-300">
-            Backend API or Database Temporarily Unavailable
+            {accessError ? 'Content access unavailable' : 'Could not load portal content'}
           </div>
           <p className="mt-1.5 text-muted">
             {error instanceof Error
               ? error.message
               : 'Unable to reach /api/v1 backend service.'}{' '}
-            Please verify the FastAPI backend and MongoDB service are running, then retry.
           </p>
-          <button
+          {!accessError && <button
             type="button"
             onClick={() => void refetch()}
             className="studio-btn mt-4 inline-flex min-h-[44px] items-center bg-accent px-4 py-2 text-xs font-bold text-white transition hover:brightness-90 sm:min-h-[36px]"
           >
             Retry Connection
-          </button>
+          </button>}
         </div>
       ) : null}
-      {isLoading && !entries.length ? (
+      {!isPortalRoute && shouldLoadEntries && isLoading && !entries.length ? (
         <SkeletonGrid count={4} />
       ) : (
         <div key={routeStageKey} className="route-stage">

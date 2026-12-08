@@ -360,6 +360,7 @@ def demo_client(args):
 
 
 def _seed_password() -> str:
+    from fastapi import HTTPException
     from app.security.auth import validate_password_policy
 
     password = os.environ.get('DEMO_SEED_PASSWORD')
@@ -369,7 +370,10 @@ def _seed_password() -> str:
         password = getpass.getpass('Demo account password: ')
         if password != getpass.getpass('Confirm demo account password: '):
             raise ValueError('Passwords did not match.')
-    validate_password_policy(password)
+    try:
+        validate_password_policy(password)
+    except HTTPException as exc:
+        raise ValueError(exc.detail) from exc
     return password
 
 

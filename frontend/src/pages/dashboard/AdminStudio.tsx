@@ -397,16 +397,18 @@ export function AdminStudio({ entries, onRefresh, onError }: AdminStudioProps) {
       </div>
 
       {/* Filters */}
-      <div className="grid grid-cols-1 gap-3 md:grid-cols-[1.5fr_1fr_1fr]">
+      <div className="grid grid-cols-2 gap-2 md:grid-cols-[1.5fr_1fr_1fr]">
         <input
           type="search"
           aria-label="Filter content entries"
+          className="col-span-2 min-h-[44px] min-w-0 py-1.5 md:col-span-1"
           placeholder="Search entries..."
           value={search}
           onChange={(e) => setSearch(e.target.value)}
         />
         <select
           aria-label="Filter by section"
+          className="compact-filter-select"
           value={filterSection}
           onChange={(e) => setFilterSection(e.target.value)}
         >
@@ -419,6 +421,7 @@ export function AdminStudio({ entries, onRefresh, onError }: AdminStudioProps) {
         </select>
         <select
           aria-label="Filter by status"
+          className="compact-filter-select"
           value={filterStatus}
           onChange={(e) =>
             setFilterStatus(e.target.value as 'all' | 'published' | 'draft')

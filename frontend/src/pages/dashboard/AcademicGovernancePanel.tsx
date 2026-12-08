@@ -521,15 +521,17 @@ export function AcademicGovernancePanel({ user }: { user: User }) {
           </div>
 
           {/* Search, Filter & Student Master Table */}
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_auto_auto]">
-            <SearchFilterBar value={search} onChange={setSearch} label="Search student master" placeholder="Search enrollment, name, email, or student ID..." />
-            <select value={semFilter} onChange={(e) => { setSemFilter(e.target.value); setPage(1); }} className="text-xs font-semibold">
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-[minmax(0,1fr)_auto_auto]">
+            <div className="col-span-2 min-w-0 sm:col-span-1">
+              <SearchFilterBar value={search} onChange={setSearch} label="Search student master" placeholder="Search enrollment, name, email, or student ID..." />
+            </div>
+            <select aria-label="Filter by semester" value={semFilter} onChange={(e) => { setSemFilter(e.target.value); setPage(1); }} className="compact-filter-select text-xs font-semibold">
               <option value="all">All semesters</option>
               {(opts?.semesters ?? []).map((s) => (
                 <option key={s.number} value={s.name}>{s.name}</option>
               ))}
             </select>
-            <select value={divFilter} onChange={(e) => { setDivFilter(e.target.value); setPage(1); }} className="text-xs font-semibold">
+            <select aria-label="Filter by division" value={divFilter} onChange={(e) => { setDivFilter(e.target.value); setPage(1); }} className="compact-filter-select text-xs font-semibold">
               <option value="all">All divisions</option>
               {(opts?.divisions ?? []).map((d) => (
                 <option key={d.code} value={d.code}>Div {d.code}</option>

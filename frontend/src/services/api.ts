@@ -2,6 +2,12 @@ import type { FieldValues, Resolver } from 'react-hook-form';
 import type { ZodType } from 'zod';
 import type { MediaAsset } from '../types';
 
+export class ApiRequestError extends Error {
+  constructor(message: string, readonly status: number) {
+    super(message);
+  }
+}
+
 export async function api<T = any>(
   path: string,
   method = 'GET',
@@ -27,7 +33,7 @@ export async function api<T = any>(
     } catch {
       // Fallback when response is non-JSON
     }
-    throw new Error(message);
+    throw new ApiRequestError(message, response.status);
   }
 
   return response.json() as Promise<T>;

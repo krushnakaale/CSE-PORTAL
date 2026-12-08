@@ -64,11 +64,11 @@ export function InfrastructurePage({ entries }: { entries: Entry[] }) {
             return (
               <section
                 key={lab.id}
-                className="studio-card flex flex-col overflow-hidden border border-line bg-surface shadow-xs"
+                className="grid min-w-0 grid-cols-[76px_minmax(0,1fr)] items-start gap-3 border-t border-line pt-3 md:flex md:flex-col md:gap-0 md:overflow-hidden md:rounded-xl md:border md:bg-surface md:pt-0"
               >
-                <img src={img} alt={lab.title} className="aspect-[16/9] w-full border-b border-line object-cover" loading="lazy" />
-                <div className="flex flex-1 flex-col gap-2 p-3.5 sm:p-4">
-                  <div className="flex items-center justify-between gap-2 font-mono text-[11px] font-bold text-accent-text">
+                <img src={img} alt="" className="aspect-square w-full rounded-lg object-cover md:aspect-[16/9] md:rounded-none md:border-b md:border-line" loading="lazy" />
+                <div className="flex min-w-0 flex-1 flex-col gap-1.5 md:gap-2 md:p-4">
+                  <div className="hidden items-center justify-between gap-2 font-mono text-[11px] font-bold text-accent-text md:flex">
                     <span className="inline-flex items-center gap-1.5">
                       <Server className="h-3.5 w-3.5" /> LAB {String(globalIdx + 1).padStart(2, '0')}
                     </span>
@@ -214,7 +214,7 @@ export function EventsPage({ entries }: { entries: Entry[] }) {
         </Link>
       }
     >
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-[290px_1fr]">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-[250px_minmax(0,1fr)] lg:gap-8">
         <div>
           <button
             type="button"
@@ -228,7 +228,7 @@ export function EventsPage({ entries }: { entries: Entry[] }) {
             <ChevronDown className={`h-4 w-4 transition ${showCalendarMobile ? 'rotate-180' : ''}`} />
           </button>
 
-          <aside className={`${showCalendarMobile ? 'block' : 'hidden'} studio-card border border-line bg-surface p-4 shadow-xs lg:block`}>
+          <aside className={`${showCalendarMobile ? 'block' : 'hidden'} border-b border-line pb-4 lg:block lg:border-b-0 lg:border-r lg:pr-6`}>
             <div className="mb-2.5 flex items-center justify-between">
               <span className="font-mono text-xs font-bold uppercase text-ink">Academic Term Calendar</span>
               <Calendar className="h-4 w-4 text-accent-text" />
@@ -251,17 +251,13 @@ export function EventsPage({ entries }: { entries: Entry[] }) {
 
         <div className="flex flex-col gap-4">
           {activeEvent && (
-            <article className="studio-card border border-line bg-surface p-4 shadow-xs">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <Badge variant="solid">Featured / Selected Event</Badge>
-                <span className="font-mono text-xs text-muted">Ref #{activeEvent.id}</span>
-              </div>
-              <h2 className="mt-2 text-lg font-extrabold text-ink sm:text-xl">{activeEvent.title}</h2>
+            <article className="border-b border-line pb-4">
+              <h2 className="text-lg font-extrabold text-ink sm:text-2xl">{activeEvent.title}</h2>
               <ExpandableText text={activeEvent.body} maxChars={190} />
-              <div className="mt-3 flex flex-wrap gap-2 border-t border-line pt-3">
+              <div className="mt-2 flex flex-wrap gap-2 sm:mt-3 sm:border-t sm:border-line sm:pt-3">
                 <Link
                   to="/portal"
-                  className="studio-btn inline-flex min-h-[40px] items-center bg-accent px-4 py-2 text-xs font-bold text-white hover:brightness-90"
+                  className="inline-flex min-h-[44px] items-center text-xs font-bold text-accent-text hover:underline sm:rounded-lg sm:bg-accent sm:px-4 sm:py-2 sm:text-white"
                 >
                   Register via Student Portal →
                 </Link>
@@ -271,27 +267,22 @@ export function EventsPage({ entries }: { entries: Entry[] }) {
 
           <PaginationBar page={safePage} totalItems={records.length} pageSize={pageSize} onPageChange={setPage} />
 
-          <div className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface">
+          <div className="divide-y divide-line border-y border-line">
             {pageItems.map((ev) => {
               const isSelected = activeEvent?.id === ev.id;
               return (
                 <button
                   key={ev.id}
                   type="button"
+                  aria-pressed={isSelected}
                   onClick={() => setSelectedId(ev.id)}
-                  className={`flex min-h-[48px] w-full items-center justify-between gap-3 px-3.5 py-2.5 text-left transition ${
-                    isSelected ? 'bg-accent/8' : 'hover:bg-bg'
+                  className={`flex min-h-[48px] w-full items-center justify-between gap-3 px-2 py-2.5 text-left transition sm:px-3.5 ${
+                    isSelected ? 'border-l-2 border-accent-text bg-accent/8' : 'border-l-2 border-transparent hover:bg-bg'
                   }`}
                 >
                   <div className="min-w-0">
-                    <span className="font-mono text-[10px] font-bold text-accent-text">
-                      EVENT #{String(ev.id).padStart(3, '0')}
-                    </span>
-                    <h3 className="truncate text-sm font-bold text-ink">{ev.title}</h3>
+                    <h3 className="line-clamp-2 break-words text-sm leading-snug font-semibold text-ink">{ev.title}</h3>
                   </div>
-                  <Badge variant={isSelected ? 'solid' : 'outline'}>
-                    {isSelected ? 'Viewing' : 'Inspect'}
-                  </Badge>
                 </button>
               );
             })}
@@ -370,22 +361,22 @@ export function GalleryPage({ entries }: { entries: Entry[] }) {
               key={`${item.title}-${idx}`}
               type="button"
               onClick={() => setLightboxIdx((safePage - 1) * pageSize + idx)}
-              className="group relative flex flex-col overflow-hidden rounded-xl border border-line bg-surface text-left shadow-xs transition hover:border-accent-text"
+              className="group relative flex min-w-0 flex-col border-b border-line text-left transition hover:text-accent-text md:overflow-hidden md:rounded-xl md:border md:bg-surface"
             >
               {item.imageUrl && (
                 <img
                   src={item.imageUrl}
                   alt={item.title}
                   loading="lazy"
-                  className="aspect-[4/3] w-full border-b border-line object-cover transition duration-300 group-hover:scale-[1.03]"
+                  className="aspect-[4/3] w-full rounded-md object-cover md:rounded-none md:border-b md:border-line"
                 />
               )}
-              <div className="p-2.5 sm:p-3.5">
+              <div className="w-full py-2 md:p-3.5">
                 <div className="flex items-center justify-between gap-1">
                   <Badge variant="soft">{item.album}</Badge>
                   <Maximize2 className="h-3.5 w-3.5 text-muted group-hover:text-accent-text" />
                 </div>
-                <h2 className="mt-1.5 line-clamp-1 text-xs font-bold text-ink sm:text-sm">{item.title}</h2>
+                <h2 className="mt-1 line-clamp-2 text-xs leading-snug font-bold text-ink sm:text-sm">{item.title}</h2>
                 {item.caption && <p className="mt-0.5 line-clamp-1 text-[11px] text-muted">{item.caption}</p>}
               </div>
             </button>
@@ -555,7 +546,8 @@ export function NoticesPage({ entries }: { entries: Entry[] }) {
       subtitle="Chronological announcements, practical examination schedules, and academic circulars."
     >
       <div className="flex flex-col gap-4">
-        <div className="grid grid-cols-1 gap-2.5 md:grid-cols-[1.5fr_auto_auto]">
+        <div className="grid grid-cols-2 gap-2 md:grid-cols-[1.5fr_auto_auto]">
+          <div className="col-span-2 min-w-0 md:col-span-1">
           <SearchFilterBar
             value={query}
             onChange={(v) => {
@@ -565,6 +557,7 @@ export function NoticesPage({ entries }: { entries: Entry[] }) {
             label="Search notices"
             placeholder="Filter notices by keyword..."
           />
+          </div>
           <select
             aria-label="Filter by notice priority"
             value={priority}
@@ -572,7 +565,7 @@ export function NoticesPage({ entries }: { entries: Entry[] }) {
               setPriority(e.target.value as any);
               setPage(1);
             }}
-            className="min-h-[44px]"
+            className="compact-filter-select min-h-[44px] min-w-0 w-full px-2 md:w-auto"
           >
             <option value="all">All Categories</option>
             <option value="exam">Exams &amp; Practicals</option>
@@ -586,7 +579,7 @@ export function NoticesPage({ entries }: { entries: Entry[] }) {
               setSortOrder(e.target.value as any);
               setPage(1);
             }}
-            className="min-h-[44px]"
+            className="compact-filter-select min-h-[44px] min-w-0 w-full px-2 md:w-auto"
           >
             <option value="newest">Newest First</option>
             <option value="oldest">Oldest First</option>
@@ -595,16 +588,16 @@ export function NoticesPage({ entries }: { entries: Entry[] }) {
 
         <PaginationBar page={safePage} totalItems={filtered.length} pageSize={pageSize} onPageChange={setPage} />
 
-        <div className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface">
+        <div className="divide-y divide-line border-y border-line sm:overflow-hidden sm:rounded-xl sm:border sm:bg-surface">
           {pageItems.map((n, idx) => {
             const pKind = classifyPriority(n);
             return (
               <article
                 key={n.id}
-                className="grid grid-cols-1 gap-2.5 p-3.5 sm:grid-cols-[110px_1fr_auto] sm:items-start sm:gap-4"
+                className="grid grid-cols-1 gap-1.5 py-3 sm:grid-cols-[110px_minmax(0,1fr)_auto] sm:items-start sm:gap-4 sm:p-3.5"
               >
                 <div className="flex flex-wrap items-center gap-1.5 sm:flex-col sm:items-start">
-                  <span className="font-mono text-xs font-bold text-accent-text">
+                  <span className="hidden font-mono text-xs font-bold text-accent-text sm:inline">
                     #{String(n.id).padStart(3, '0')}
                   </span>
                   <Badge variant={pKind === 'exam' ? 'danger' : pKind === 'deadline' ? 'warning' : 'soft'}>

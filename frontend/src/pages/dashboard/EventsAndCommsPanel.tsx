@@ -70,6 +70,7 @@ export function EventsAndCommsPanel({
   ];
 
   const pageSize = 4;
+  const notificationPage = Math.min(page, Math.max(1, Math.ceil(notifications.length / 5)));
 
   return (
     <div className="flex flex-col gap-4">
@@ -184,39 +185,39 @@ export function EventsAndCommsPanel({
                 setError(err instanceof Error ? err.message : 'Failed');
               }
             }}
-            className="studio-card grid grid-cols-1 gap-2.5 border border-line bg-surface p-3.5 shadow-xs md:grid-cols-4"
+            className="grid grid-cols-2 gap-x-2 gap-y-1.5 border-y border-line py-2 md:grid-cols-4 md:gap-2.5 md:rounded-xl md:border md:bg-surface md:p-3.5"
           >
-            <input required placeholder="Notification title" value={noteTitle} onChange={(e) => setNoteTitle(e.target.value)} className="md:col-span-2" />
-            <select value={noteRole} onChange={(e) => setNoteRole(e.target.value as any)}>
+            <input required aria-label="Notification title" placeholder="Notification title" value={noteTitle} onChange={(e) => setNoteTitle(e.target.value)} className="col-span-2 min-h-[44px] min-w-0 py-1.5" />
+            <select aria-label="Notification audience" className="compact-filter-select" value={noteRole} onChange={(e) => setNoteRole(e.target.value as typeof noteRole)}>
               <option value="all">All Roles</option>
               <option value="student">Students Only</option>
               <option value="faculty">Faculty Only</option>
               <option value="hod">HOD Only</option>
             </select>
-            <select value={notePriority} onChange={(e) => setNotePriority(e.target.value as any)}>
+            <select aria-label="Notification priority" className="compact-filter-select" value={notePriority} onChange={(e) => setNotePriority(e.target.value as typeof notePriority)}>
               <option value="info">Info</option>
               <option value="important">Important</option>
               <option value="urgent">Urgent</option>
             </select>
-            <input required placeholder="Announcement message..." value={noteMsg} onChange={(e) => setNoteMsg(e.target.value)} className="md:col-span-3" />
-            <button className="studio-btn min-h-[40px] bg-accent px-4 py-2 text-xs font-bold text-white">Broadcast Alert</button>
+            <input required aria-label="Announcement message" placeholder="Announcement message..." value={noteMsg} onChange={(e) => setNoteMsg(e.target.value)} className="col-span-2 min-h-[44px] min-w-0 py-1.5 md:col-span-3" />
+            <button className="studio-btn col-span-2 min-h-[44px] justify-self-end bg-accent px-3 py-1.5 text-xs font-bold text-white md:col-span-1 md:justify-self-stretch">Broadcast Alert</button>
           </form>
         )}
 
-        <PaginationBar page={Math.min(page, Math.max(1, Math.ceil(notifications.length / 5)))} totalItems={notifications.length} pageSize={5} onPageChange={setPage} />
+        <PaginationBar page={notificationPage} totalItems={notifications.length} pageSize={5} onPageChange={setPage} />
 
-        <div className="flex flex-col gap-2">
-          {notifications.slice((page - 1) * 5, page * 5).map((n) => (
-            <div key={n._id} className="studio-card flex flex-wrap items-center justify-between gap-2.5 border border-line bg-surface p-3.5 shadow-xs">
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-1.5">
+        <div className="divide-y divide-line">
+          {notifications.slice((notificationPage - 1) * 5, notificationPage * 5).map((n) => (
+            <article key={n._id} className="grid min-w-0 gap-1 py-2.5 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start sm:gap-3">
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-1.5">
                   <Badge variant={n.priority === 'urgent' ? 'danger' : n.priority === 'important' ? 'warning' : 'soft'}>
                     {n.priority} · {n.target_role}
                   </Badge>
                   {!n.read && <Badge variant="solid">Unread</Badge>}
                 </div>
                 <h4 className="mt-1 text-sm font-bold text-ink">{n.title}</h4>
-                <p className="text-xs text-muted">{n.message}</p>
+                <p className="break-words text-xs leading-relaxed text-muted">{n.message}</p>
               </div>
               {!n.read && (
                 <button
@@ -225,12 +226,12 @@ export function EventsAndCommsPanel({
                     await api(`notifications/${n._id}/read`, 'POST');
                     await refetchNotes();
                   }}
-                  className="studio-btn min-h-[38px] border border-line bg-bg px-3 py-1 text-xs font-semibold text-ink"
+                  className="min-h-[44px] justify-self-start text-xs font-semibold text-accent-text hover:underline sm:justify-self-end sm:px-2"
                 >
                   Mark Read
                 </button>
               )}
-            </div>
+            </article>
           ))}
         </div>
       </section>
